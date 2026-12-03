@@ -866,6 +866,67 @@ async function getUserById(id) {
   return sanitizeUser(user);
 }
 
+async function updateUserProfile(id, { name, phone, savedAddress } = {}) {
+  const cleanName = String(name || '').trim();
+  const rawPhone = String(phone || '').trim();
+  const cleanPhone = rawPhone ? normalizeIndianPhone(rawPhone) : '';
+  if (!cleanName) {
+    throw new Error('Full name is required.');
+  }
+  if (rawPhone && !cleanPhone) {
+    throw new Error('Enter a valid 10-digit Indian mobile number.');
+  }
+
+  const nextAddress = savedAddress
+    ? {
+        street: String(savedAddress.street || '').trim(),
+        landmark: String(savedAddress.landmark || '').trim(),
+        city: String(savedAddress.city || '').trim(),
+        pincode: String(savedAddress.pincode || '').trim(),
+        distanceKm: Number(savedAddress.distanceKm) || 3.5
+      }
+    : null;
+
+  if (useMongo) {
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      throw new Error('Account not found.');
+    }
+    const user = await User.findById(id);
+    if (!user) throw new Error('Account not found.');
+    if (cleanPhone) {
+      const existingByPhone = await User.findOne({
+        _id: { $ne: user._id },
+        phone: { $regex: phoneLookupPattern(cleanPhone) }
+      });
+      if (existingByPhone) {
+        throw new Error('This mobile number is already linked to another account.');
+      }
+    }
+    user.name = cleanName;
+    if (rawPhone !== undefined) user.phone = cleanPhone;
+    if (nextAddress) user.savedAddress = nextAddress;
+    await user.save();
+    return sanitizeUser(user.toObject());
+  }
+
+  const user = memoryDb.users.find((u) => String(u._id) === String(id));
+  if (!user) throw new Error('Account not found.');
+  if (cleanPhone) {
+    const conflict = memoryDb.users.find(
+      (u) => String(u._id) !== String(id) && normalizeIndianPhone(u.phone) === cleanPhone
+    );
+    if (conflict) {
+      throw new Error('This mobile number is already linked to another account.');
+    }
+  }
+  user.name = cleanName;
+  user.phone = cleanPhone;
+  if (nextAddress) user.savedAddress = nextAddress;
+  user.updatedAt = new Date().toISOString();
+  saveLocalDb();
+  return sanitizeUser(user);
+}
+
 async function loginEmailUser({ identifier, email, phone, password }) {
   const loginIdentifier = String(identifier || email || phone || '').trim();
   const cleanEmail = loginIdentifier.includes('@') ? loginIdentifier.toLowerCase() : '';
@@ -1050,5 +1111,6 @@ module.exports = {
   verifyAdminPassword,
   updateAdminPassword,
   getUserById,
+  updateUserProfile,
   getCustomersWithStats
 };

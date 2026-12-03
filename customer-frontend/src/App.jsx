@@ -38,6 +38,7 @@ import SwiggyAddressModal, { DEFAULT_SAVED_ADDRESSES } from './components/Swiggy
 import OrderTracker from './components/OrderTracker';
 import ReviewsModal from './components/ReviewsModal';
 import ChatWidget from './components/ChatWidget';
+import UserProfileModal from './components/UserProfileModal';
 
 const MIND_CATEGORIES = [
   { id: 'All', label: 'All Menu', img: '/uploads/images/kaju-katli.jpg' },
@@ -112,6 +113,7 @@ export default function App() {
   });
 
   const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [profileModalOpen, setProfileModalOpen] = useState(false);
   const [helpChatOpen, setHelpChatOpen] = useState(false);
   const [reviewProduct, setReviewProduct] = useState(null);
   const [toast, setToast] = useState('');
@@ -439,7 +441,19 @@ export default function App() {
             </button>
 
             {user ? (
-              <div className="sw-user-pill sw-mobile-account" title={user.email || user.phone || user.name}>
+              <div
+                className="sw-user-pill sw-mobile-account"
+                title="View Profile & Orders"
+                role="button"
+                tabIndex={0}
+                onClick={() => setProfileModalOpen(true)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    setProfileModalOpen(true);
+                  }
+                }}
+              >
                 {user.avatar ? (
                   <img
                     src={user.avatar}
@@ -456,7 +470,11 @@ export default function App() {
                   )}
                 </div>
                 <button
-                  onClick={handleCustomerLogout}
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleCustomerLogout();
+                  }}
                   title="Sign out"
                 >
                   <LogOut size={14} />
@@ -904,6 +922,36 @@ export default function App() {
           onSuccess={(u) => {
             setUser(u);
             notify(`Signed in as ${u.name}`);
+          }}
+        />
+      )}
+
+      {profileModalOpen && user && (
+        <UserProfileModal
+          user={user}
+          myOrders={myOrders}
+          onClose={() => setProfileModalOpen(false)}
+          onProfileUpdated={(updatedUser) => {
+            setUser(updatedUser);
+            if (updatedUser.savedAddress?.street && !selectedAddress) {
+              setSelectedAddress({
+                id: 'addr-profile',
+                label: 'Home',
+                street: updatedUser.savedAddress.street,
+                landmark: updatedUser.savedAddress.landmark || '',
+                city: updatedUser.savedAddress.city || 'Rewa',
+                pincode: updatedUser.savedAddress.pincode || '486001'
+              });
+            }
+            notify('Profile saved!');
+          }}
+          onTrackOrder={(order) => {
+            setActiveTrackedOrder(order);
+            setView('track');
+          }}
+          onLogout={() => {
+            handleCustomerLogout();
+            notify('Signed out');
           }}
         />
       )}

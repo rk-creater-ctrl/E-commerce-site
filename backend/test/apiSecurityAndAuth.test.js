@@ -72,6 +72,22 @@ async function request(baseUrl, method, urlPath, body = null, headers = {}) {
     assert.strictEqual(meRes.status, 200);
     assert.strictEqual(meRes.data.user.phone, '9876543211');
 
+    const profileUpdate = await request(
+      baseUrl,
+      'PUT',
+      '/api/auth/profile',
+      {
+        name: 'Updated Customer',
+        phone: '9876543211',
+        savedAddress: { street: '42 Civil Lines', landmark: 'Near Park', city: 'Rewa', pincode: '486001' }
+      },
+      { Authorization: `Bearer ${phoneLogin.data.token}` }
+    );
+    assert.strictEqual(profileUpdate.status, 200);
+    assert.strictEqual(profileUpdate.data.user.name, 'Updated Customer');
+    assert.strictEqual(profileUpdate.data.user.savedAddress.street, '42 Civil Lines');
+    assert.ok(profileUpdate.data.token);
+
     const badMe = await request(baseUrl, 'GET', '/api/auth/me', null, {
       Authorization: 'Bearer invalid.jwt.token'
     });

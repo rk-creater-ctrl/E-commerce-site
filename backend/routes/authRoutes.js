@@ -163,6 +163,17 @@ router.get('/me', requireAuth, async (req, res) => {
   }
 });
 
+router.put('/profile', requireAuth, async (req, res) => {
+  try {
+    const { name, phone, savedAddress } = req.body || {};
+    const updated = await store.updateUserProfile(req.user.id, { name, phone, savedAddress });
+    const token = signToken(updated);
+    res.json({ token, user: updated });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
 // Admin Customer Directory with Order Stats
 router.get('/customers', requireAdmin, async (_req, res) => {
   try {
