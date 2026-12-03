@@ -250,7 +250,7 @@ export default function App() {
       .then((res) => {
         if (!active || !res?.user) return;
         if (res.user.role !== 'admin') {
-          navigateToStorefront(null, false);
+          handleLogout();
           return;
         }
         loadAllData();
@@ -296,9 +296,9 @@ export default function App() {
 
   useEffect(() => {
     if (user && user.role !== 'admin') {
-      navigateToStorefront(null, false);
+      handleLogout();
     }
-  }, [user]);
+  }, [user, handleLogout]);
 
   if (!user) {
     return <AdminLogin onLoginSuccess={(loggedInUser) => setUser(loggedInUser)} />;

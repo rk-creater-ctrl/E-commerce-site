@@ -199,12 +199,11 @@ export default function AdminLogin({ onLoginSuccess }) {
   }, []);
 
   const finishAuth = (res) => {
-    setAdminSession(res.token, res.user);
-    // Auto-route by role: Admins enter Admin Console; Customers auto-route to Storefront
     if (res.user?.role !== 'admin') {
-      navigateToStorefront(res.token, false);
+      setError('Admin privileges required. Please sign in on the customer store to place orders.');
       return;
     }
+    setAdminSession(res.token, res.user);
     onLoginSuccess(res.user);
   };
 

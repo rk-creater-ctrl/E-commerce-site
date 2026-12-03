@@ -1,7 +1,7 @@
 const API_BASE = import.meta.env.VITE_API_URL || '';
 
-const TOKEN_KEY = 'shree_unified_auth_token';
-const USER_KEY = 'shree_unified_auth_user';
+const TOKEN_KEY = 'shree_admin_auth_token';
+const USER_KEY = 'shree_admin_auth_user';
 
 const memoryStore = new Map();
 let activeToken = null;
@@ -77,6 +77,8 @@ export function clearAdminSession() {
   activeAdminUser = null;
   safeStorage.removeItem(TOKEN_KEY);
   safeStorage.removeItem(USER_KEY);
+  safeStorage.removeItem('shree_unified_auth_token');
+  safeStorage.removeItem('shree_unified_auth_user');
   safeStorage.removeItem('shree_active_order_tracking');
   safeStorage.removeItem('shree_admin_oauth_token');
   safeStorage.removeItem('shree_admin_oauth_user');
@@ -88,6 +90,10 @@ export function clearAdminSession() {
 (function bootstrapSsoFromUrl() {
   if (typeof window === 'undefined') return;
   try {
+    // Purge legacy shared unified key so admin/customer sessions stay isolated
+    safeStorage.removeItem('shree_unified_auth_token');
+    safeStorage.removeItem('shree_unified_auth_user');
+
     const url = new URL(window.location.href);
     if (url.searchParams.get('logout') === '1') {
       clearAdminSession();

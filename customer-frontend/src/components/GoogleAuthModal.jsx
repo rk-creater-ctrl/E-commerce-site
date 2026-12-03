@@ -200,12 +200,12 @@ function UnifiedAuthForm({ onSuccess, onCloseModal = null, showBrand = true }) {
   }, []);
 
   const finishAuth = (res) => {
-    setCustomerSession(res.token, res.user);
-    // Admins always go straight to the dedicated Admin Panel (never the customer site)
+    // Admins always go straight to the dedicated Admin Panel (never stored in customer session)
     if (res.user?.role === 'admin') {
       navigateToAdminDashboard(res.token);
       return;
     }
+    setCustomerSession(res.token, res.user);
     onSuccess(res.user);
     onCloseModal?.();
   };
