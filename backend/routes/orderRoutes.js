@@ -106,7 +106,7 @@ router.get('/track/:orderNumber', optionalAuth, async (req, res) => {
   }
 });
 
-router.post('/', optionalAuth, async (req, res) => {
+router.post('/', requireAuth, async (req, res) => {
   try {
     const {
       paymentMethod,

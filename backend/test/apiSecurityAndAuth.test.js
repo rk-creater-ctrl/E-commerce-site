@@ -110,9 +110,15 @@ async function request(baseUrl, method, urlPath, body = null, headers = {}) {
     );
     assert.strictEqual(custConfig.status, 403);
 
-    // 4. GET /api/orders requires auth and isolates orders per customer
+    // 4. GET /api/orders and POST /api/orders require auth and isolate orders per customer
     const anonOrders = await request(baseUrl, 'GET', '/api/orders');
     assert.strictEqual(anonOrders.status, 401);
+
+    const anonCreateOrder = await request(baseUrl, 'POST', '/api/orders', {
+      items: [],
+      paymentMethod: 'Cash on Delivery'
+    });
+    assert.strictEqual(anonCreateOrder.status, 401);
 
     // 5. COD order ignores tampered unitPrice and uses catalog price
     const productsRes = await request(baseUrl, 'GET', '/api/products');

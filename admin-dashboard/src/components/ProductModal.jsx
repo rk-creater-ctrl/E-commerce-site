@@ -94,11 +94,27 @@ export default function ProductModal({ product, onClose, onSave }) {
   const handleFileUpload = (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    setErr('');
     const reader = new FileReader();
     reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        setForm((prev) => ({ ...prev, image: reader.result }));
-      }
+      if (typeof reader.result !== 'string') return;
+      const img = new Image();
+      img.onload = () => {
+        const maxDim = 900;
+        const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(img.width * scale));
+        canvas.height = Math.max(1, Math.round(img.height * scale));
+        const ctx = canvas.getContext('2d');
+        if (ctx) {
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          setForm((prev) => ({ ...prev, image: canvas.toDataURL('image/jpeg', 0.85) }));
+        } else {
+          setForm((prev) => ({ ...prev, image: reader.result }));
+        }
+      };
+      img.onerror = () => setErr('Could not read the selected image file.');
+      img.src = reader.result;
     };
     reader.readAsDataURL(file);
   };
@@ -262,7 +278,19 @@ export default function ProductModal({ product, onClose, onSave }) {
 
           <div className="field">
             <label>Product Photo (Upload File, Paste URL, or Choose Studio Photo)</label>
-            <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+            <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
+              <img
+                src={form.image || '/uploads/images/kaju-katli.jpg'}
+                alt={form.name || 'Product preview'}
+                style={{
+                  width: 56,
+                  height: 56,
+                  borderRadius: 10,
+                  objectFit: 'cover',
+                  border: '1.5px solid #e2e8f0',
+                  flexShrink: 0
+                }}
+              />
               <input
                 type="text"
                 style={{ flex: 1 }}

@@ -8,6 +8,7 @@ import {
   Compass,
   Home as HomeIcon,
   LogOut,
+  LogIn,
   SlidersHorizontal,
   Star,
   ShieldCheck,
@@ -28,10 +29,9 @@ import {
   setCustomerSession,
   clearCustomerSession,
   clearExplicitStorefrontMode,
-  navigateToAdminDashboard,
-  isExplicitStorefrontMode
+  navigateToAdminDashboard
 } from './api';
-import GoogleAuthModal, { GoogleIcon, CustomerLoginPage } from './components/GoogleAuthModal';
+import GoogleAuthModal from './components/GoogleAuthModal';
 import ProductCard from './components/ProductCard';
 import SwiggyCartView from './components/SwiggyCartView';
 import SwiggyAddressModal, { DEFAULT_SAVED_ADDRESSES } from './components/SwiggyAddressModal';
@@ -343,24 +343,14 @@ export default function App() {
     });
   };
 
-  // Auto-route Admin sessions directly to Admin Console unless explicitly browsing Storefront
+  // Auto-route Admin sessions directly to Admin Console (admin only sees Admin Panel)
   useEffect(() => {
-    if (user && user.role === 'admin' && !isExplicitStorefrontMode()) {
+    if (user && user.role === 'admin') {
       navigateToAdminDashboard();
     }
   }, [user]);
 
-  // UNIFIED SINGLE SIGN-IN / SIGN-UP GATE
-  if (!user) {
-    return (
-      <>
-        <CustomerLoginPage onSuccess={(loggedInUser) => setUser(loggedInUser)} />
-        <ChatWidget open={helpChatOpen} onOpenChange={setHelpChatOpen} />
-      </>
-    );
-  }
-
-  if (user.role === 'admin' && !isExplicitStorefrontMode()) {
+  if (user?.role === 'admin') {
     return null;
   }
 
@@ -448,26 +438,8 @@ export default function App() {
               <Compass size={17} /> Track Order
             </button>
 
-            {user?.role === 'admin' && (
-              <button
-                type="button"
-                className="sw-head-btn sw-mobile-admin"
-                onClick={() => navigateToAdminDashboard()}
-                style={{
-                  background: '#fff7ed',
-                  color: '#FF5200',
-                  border: '1px solid #fed7aa',
-                  borderRadius: 10,
-                  padding: '7px 12px'
-                }}
-                title="Switch back to Admin Console (no login needed)"
-              >
-                ⚙️ Admin Dashboard
-              </button>
-            )}
-
             {user ? (
-              <div className="sw-user-pill sw-mobile-account">
+              <div className="sw-user-pill sw-mobile-account" title={user.email || user.phone || user.name}>
                 {user.avatar ? (
                   <img
                     src={user.avatar}
@@ -475,9 +447,14 @@ export default function App() {
                     style={{ width: 24, height: 24, borderRadius: '50%', objectFit: 'cover' }}
                   />
                 ) : (
-                  <span className="u-dot">{user.name?.[0]}</span>
+                  <span className="u-dot">{(user.name || user.email || 'U')[0].toUpperCase()}</span>
                 )}
-                <span>{(user.name || user.phone || 'User').split(' ')[0]}</span>
+                <div className="sw-user-meta">
+                  <strong>{user.name || user.email || user.phone}</strong>
+                  {(user.email || user.phone) && (
+                    <small>{user.email || user.phone}</small>
+                  )}
+                </div>
                 <button
                   onClick={handleCustomerLogout}
                   title="Sign out"
@@ -486,8 +463,13 @@ export default function App() {
                 </button>
               </div>
             ) : (
-              <button type="button" className="sw-head-btn sw-mobile-account" onClick={() => setAuthModalOpen(true)}>
-                <GoogleIcon size={16} /> Sign In
+              <button
+                type="button"
+                className="sw-signin-corner-btn sw-mobile-account"
+                onClick={() => setAuthModalOpen(true)}
+              >
+                <LogIn size={15} />
+                <span>Sign In</span>
               </button>
             )}
 
@@ -565,9 +547,11 @@ export default function App() {
       ) : view === 'track' ? (
         <main className="sw-container">
           <OrderTracker
+            user={user}
             activeOrder={activeTrackedOrder || myOrders[0] || null}
             myOrders={myOrders}
             onSelectOrder={(o) => setActiveTrackedOrder(o)}
+            onRequireAuth={() => setAuthModalOpen(true)}
           />
         </main>
       ) : (

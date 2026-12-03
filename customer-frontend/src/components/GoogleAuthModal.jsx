@@ -201,8 +201,8 @@ function UnifiedAuthForm({ onSuccess, onCloseModal = null, showBrand = true }) {
 
   const finishAuth = (res) => {
     setCustomerSession(res.token, res.user);
-    // Auto-route by role: Admins go straight to Admin Dashboard; Customers enter Storefront
-    if (res.user?.role === 'admin' && !onCloseModal) {
+    // Admins always go straight to the dedicated Admin Panel (never the customer site)
+    if (res.user?.role === 'admin') {
       navigateToAdminDashboard(res.token);
       return;
     }

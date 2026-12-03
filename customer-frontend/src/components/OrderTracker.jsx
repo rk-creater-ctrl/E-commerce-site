@@ -14,7 +14,7 @@ import { apiRequest } from '../api';
 
 const STEPS = ['Pending', 'Accepted', 'Preparing', 'Out for Delivery', 'Delivered'];
 
-export default function OrderTracker({ activeOrder, myOrders, onSelectOrder }) {
+export default function OrderTracker({ user, activeOrder, myOrders, onSelectOrder, onRequireAuth }) {
   const [lookupInput, setLookupInput] = useState(activeOrder?.orderNumber || myOrders?.[0]?.orderNumber || '');
   const [tracked, setTracked] = useState(activeOrder || myOrders?.[0] || null);
   const [error, setError] = useState('');
@@ -132,6 +132,16 @@ export default function OrderTracker({ activeOrder, myOrders, onSelectOrder }) {
       </div>
 
       {error && <div className="sw-error-alert">{error}</div>}
+
+      {!user && !tracked && (
+        <div className="sw-empty-cart-page" style={{ marginTop: 18 }}>
+          <h2>Sign in to track your orders</h2>
+          <p>Sign in with your account to view live order updates and delivery partner details.</p>
+          <button type="button" className="sw-btn-orange lg" onClick={onRequireAuth}>
+            SIGN IN TO VIEW ORDERS
+          </button>
+        </div>
+      )}
 
       {myOrders.length > 0 && (
         <div className="sw-recent-orders-bar">

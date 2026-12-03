@@ -966,28 +966,6 @@ export default function App() {
           <div className="topbar-right">
             <button
               type="button"
-              onClick={() => navigateToStorefront(null, false)}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 6,
-                padding: '8px 13px',
-                borderRadius: 11,
-                border: '1.5px solid #fed7aa',
-                background: '#fff7ed',
-                color: '#FF5200',
-                fontWeight: 800,
-                fontSize: 12.5,
-                cursor: 'pointer',
-                fontFamily: 'inherit'
-              }}
-              title="Open Customer Storefront using your active session (no login needed)"
-            >
-              🛍️ View Storefront
-            </button>
-
-            <button
-              type="button"
               className={`store-live-toggle ${deliveryConfig.isStoreOpen ? 'open' : 'closed'}`}
               onClick={handleQuickStoreToggle}
               title="Click to toggle online ordering Open / Paused"

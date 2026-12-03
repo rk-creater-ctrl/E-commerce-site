@@ -5,7 +5,7 @@ const {
   getPublicConfig,
   configureCredentials
 } = require('../services/razorpayCheckout');
-const { requireAdmin, optionalAuth } = require('../middleware/auth');
+const { requireAuth, requireAdmin } = require('../middleware/auth');
 
 const router = express.Router();
 
@@ -25,7 +25,7 @@ router.put('/config', requireAdmin, (req, res) => {
   }
 });
 
-router.post('/create-order', optionalAuth, async (req, res) => {
+router.post('/create-order', requireAuth, async (req, res) => {
   try {
     const order = await createRazorpayOrder(req.body, req.user);
     res.json(order);
@@ -34,7 +34,7 @@ router.post('/create-order', optionalAuth, async (req, res) => {
   }
 });
 
-router.post('/verify', async (req, res) => {
+router.post('/verify', requireAuth, async (req, res) => {
   try {
     const result = await verifyRazorpayPayment({
       orderId: req.body.razorpay_order_id,

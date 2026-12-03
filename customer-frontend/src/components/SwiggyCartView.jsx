@@ -52,6 +52,13 @@ export default function SwiggyCartView({
   const [noContactDelivery, setNoContactDelivery] = useState(false);
   const [customerName, setCustomerName] = useState(user?.name || '');
   const [customerPhone, setCustomerPhone] = useState(user?.phone || '');
+
+  useEffect(() => {
+    if (user) {
+      if (user.name) setCustomerName(user.name);
+      if (user.phone) setCustomerPhone((prev) => prev || user.phone);
+    }
+  }, [user]);
   const [whatsappEnabled, setWhatsappEnabled] = useState(false);
   const [whatsappOptIn, setWhatsappOptIn] = useState(false);
 
@@ -149,13 +156,14 @@ export default function SwiggyCartView({
 
   const finalizeOrder = async ({ paymentMethod, paymentId = '', gatewayOrderId = '' }) => {
     setError('');
+    if (!user) {
+      setError('Please sign in or create an account before placing an order.');
+      onRequireAuth();
+      return;
+    }
     if (!selectedAddress) {
       setError('Please choose or add a delivery address before placing your order.');
       onOpenAddressModal();
-      return;
-    }
-    if (!user && !customerName.trim()) {
-      setError('Please enter your name or sign in with Google.');
       return;
     }
     if (whatsappOptIn && !isValidIndianMobile(customerPhone)) {
@@ -243,16 +251,11 @@ export default function SwiggyCartView({
                 </p>
               ) : (
                 <div className="sw-guest-row">
-                  <div className="sw-field-group" style={{ marginBottom: 10 }}>
-                    <input
-                      type="text"
-                      placeholder="Your Name *"
-                      value={customerName}
-                      onChange={(e) => setCustomerName(e.target.value)}
-                    />
-                  </div>
-                  <button type="button" className="sw-outline-orange" onClick={onRequireAuth}>
-                    Or Sign in with Google for 1-Click Sync
+                  <p className="sw-logged-text" style={{ marginBottom: 10 }}>
+                    Please sign in or create an account before placing an order.
+                  </p>
+                  <button type="button" className="sw-btn-orange" onClick={onRequireAuth}>
+                    Sign In / Create Account to Order
                   </button>
                 </div>
               )}
@@ -359,13 +362,14 @@ export default function SwiggyCartView({
                     type="button"
                     className="sw-btn-green-pay"
                     onClick={() => {
+                      if (!user) {
+                        setError('Please sign in or create an account before placing an order.');
+                        onRequireAuth();
+                        return;
+                      }
                       if (!selectedAddress) {
                         setError('Please select or add a delivery address first.');
                         onOpenAddressModal();
-                        return;
-                      }
-                      if (!user && !customerName.trim()) {
-                        setError('Please enter your name or sign in with Google.');
                         return;
                       }
                       if (whatsappOptIn && !isValidIndianMobile(customerPhone)) {
