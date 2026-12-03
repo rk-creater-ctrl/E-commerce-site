@@ -65,6 +65,7 @@ export default function OrderTracker({ user, activeOrder, myOrders, onSelectOrde
           if (
             current.status === res.order.status &&
             current.deliveryAgentPhone === res.order.deliveryAgentPhone &&
+            current.deliveryOtpVerified === res.order.deliveryOtpVerified &&
             (current.statusHistory?.length || 0) === (res.order.statusHistory?.length || 0)
           ) {
             return current;
@@ -274,6 +275,29 @@ export default function OrderTracker({ user, activeOrder, myOrders, onSelectOrde
                   <span className="call-pill call-agent-pending">Number pending</span>
                 )}
               </div>
+
+              {tracked.deliveryOtp && tracked.status !== 'Cancelled' && (
+                <div className={`sw-delivery-otp-card ${tracked.status === 'Delivered' ? 'verified' : ''}`}>
+                  <div>
+                    <span className="sw-otp-kicker">
+                      <ShieldCheck size={14} />
+                      {tracked.status === 'Delivered'
+                        ? 'DELIVERY PIN VERIFIED'
+                        : 'DELIVERY VERIFICATION PIN'}
+                    </span>
+                    <p>
+                      {tracked.status === 'Delivered'
+                        ? 'Handover confirmed with your delivery PIN.'
+                        : 'Share this 4-digit PIN with your delivery partner when your order arrives.'}
+                    </p>
+                  </div>
+                  <div className="sw-otp-digits" aria-label={`Delivery PIN ${tracked.deliveryOtp}`}>
+                    {String(tracked.deliveryOtp).split('').map((digit, idx) => (
+                      <span key={idx}>{digit}</span>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               <h4 style={{ margin: '16px 0 8px' }}>Order #{tracked.orderNumber} Summary</h4>
               {tracked.items?.map((it, i) => (

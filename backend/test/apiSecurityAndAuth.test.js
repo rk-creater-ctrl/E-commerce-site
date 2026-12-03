@@ -216,8 +216,52 @@ async function request(baseUrl, method, urlPath, body = null, headers = {}) {
     assert.strictEqual(codOrder.data.order.user.email, '');
 
     const orderNum = codOrder.data.order.orderNumber;
+    const orderId = codOrder.data.order._id;
     const trackingToken = codOrder.data.customerTrackingToken;
+    const customerPin = codOrder.data.order.deliveryOtp;
     assert.ok(trackingToken);
+    assert.match(String(customerPin), /^\d{4}$/);
+
+    // Admin order list hides secret PIN from admin/delivery view but exposes hasDeliveryOtp
+    const adminOrders = await request(baseUrl, 'GET', '/api/orders', null, {
+      Authorization: `Bearer ${newPwdLogin.data.token}`
+    });
+    assert.strictEqual(adminOrders.status, 200);
+    const adminOrder = adminOrders.data.orders.find((o) => o.orderNumber === orderNum);
+    assert.ok(adminOrder);
+    assert.strictEqual(adminOrder.deliveryOtp, undefined);
+    assert.strictEqual(adminOrder.hasDeliveryOtp, true);
+
+    // Completing order without or with wrong delivery PIN is rejected
+    const missingPinRes = await request(
+      baseUrl,
+      'PATCH',
+      `/api/orders/${orderId}/status`,
+      { status: 'Delivered' },
+      { Authorization: `Bearer ${newPwdLogin.data.token}` }
+    );
+    assert.strictEqual(missingPinRes.status, 400);
+
+    const wrongPinRes = await request(
+      baseUrl,
+      'PATCH',
+      `/api/orders/${orderId}/status`,
+      { status: 'Delivered', deliveryOtp: customerPin === '0000' ? '9999' : '0000' },
+      { Authorization: `Bearer ${newPwdLogin.data.token}` }
+    );
+    assert.strictEqual(wrongPinRes.status, 400);
+
+    // Completing order with the customer's 4-digit delivery PIN succeeds
+    const validPinRes = await request(
+      baseUrl,
+      'PATCH',
+      `/api/orders/${orderId}/status`,
+      { status: 'Delivered', deliveryOtp: customerPin },
+      { Authorization: `Bearer ${newPwdLogin.data.token}` }
+    );
+    assert.strictEqual(validPinRes.status, 200);
+    assert.strictEqual(validPinRes.data.order.status, 'Delivered');
+    assert.strictEqual(validPinRes.data.order.deliveryOtpVerified, true);
 
     // Phone-only user sees their own order; email user does not
     const phoneOrders = await request(baseUrl, 'GET', '/api/orders', null, {

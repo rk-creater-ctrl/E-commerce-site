@@ -59,11 +59,29 @@ function canAccessOrderDetails(order, user, trackingToken = '') {
   );
 }
 
-function sanitizeOrder(order, includeDeliveryAgentPhone) {
-  const sanitized = { ...order };
+function generateDeliveryOtp() {
+  return String(crypto.randomInt(1000, 10000));
+}
+
+function verifyDeliveryOtp(savedOtp, providedOtp) {
+  const expected = String(savedOtp || '').trim();
+  const given = String(providedOtp || '').trim();
+  if (!expected || !/^\d{4}$/.test(given)) return false;
+  const a = Buffer.from(expected, 'utf8');
+  const b = Buffer.from(given, 'utf8');
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+function sanitizeOrder(order, includeDeliveryAgentPhone, includeDeliveryOtp = false) {
+  const sanitized = {
+    ...order,
+    hasDeliveryOtp: Boolean(order.deliveryOtp),
+    deliveryOtpVerified: Boolean(order.deliveryOtpVerified)
+  };
   delete sanitized.trackingToken;
   delete sanitized.whatsappNotificationSentFor;
   if (!includeDeliveryAgentPhone) delete sanitized.deliveryAgentPhone;
+  if (!includeDeliveryOtp) delete sanitized.deliveryOtp;
   return sanitized;
 }
 
@@ -79,9 +97,10 @@ router.get('/', requireAuth, async (req, res) => {
       allMode ? null : phoneFilter,
       allMode ? null : userIdFilter
     );
-    const visibleOrders = orders.map((order) =>
-      sanitizeOrder(order, canAccessOrderDetails(order, req.user))
-    );
+    const visibleOrders = orders.map((order) => {
+      const canAccess = canAccessOrderDetails(order, req.user);
+      return sanitizeOrder(order, canAccess, !isAdmin && canAccess);
+    });
     res.json({ orders: visibleOrders });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -100,7 +119,8 @@ router.get('/track/:orderNumber', optionalAuth, async (req, res) => {
         error: 'Please sign in with the account used for this order to view tracking details.'
       });
     }
-    res.json({ order: sanitizeOrder(order, true) });
+    const isAdmin = req.user?.role === 'admin';
+    res.json({ order: sanitizeOrder(order, true, !isAdmin) });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -126,17 +146,20 @@ router.post('/', requireAuth, async (req, res) => {
       }
       if (checkout.createdOrder) {
         return res.json({
-          order: sanitizeOrder(checkout.createdOrder, true),
+          order: sanitizeOrder(checkout.createdOrder, true, true),
           customerTrackingToken: checkout.createdOrder.trackingToken || ''
         });
       }
 
       const customerTrackingToken = crypto.randomBytes(32).toString('hex');
+      const deliveryOtp = generateDeliveryOtp();
       let created;
       try {
         created = await store.createOrder({
           ...checkout.order,
           trackingToken: customerTrackingToken,
+          deliveryOtp,
+          deliveryOtpVerified: false,
           paymentMethod: checkout.method,
           paymentStatus: 'Paid',
           paymentId: checkout.paymentId,
@@ -162,7 +185,7 @@ router.post('/', requireAuth, async (req, res) => {
       broadcast('analytics:updated', { reason: 'order_created' });
       const whatsappNotification = getWhatsAppOrderStatus(created);
       return res.status(201).json({
-        order: sanitizeOrder(created, true),
+        order: sanitizeOrder(created, true, true),
         customerTrackingToken,
         whatsappNotification
       });
@@ -170,10 +193,13 @@ router.post('/', requireAuth, async (req, res) => {
 
     const { order } = await prepareOrder(req.body, req.user, { isCod: true });
     const customerTrackingToken = crypto.randomBytes(32).toString('hex');
+    const deliveryOtp = generateDeliveryOtp();
 
     const created = await store.createOrder({
       ...order,
       trackingToken: customerTrackingToken,
+      deliveryOtp,
+      deliveryOtpVerified: false,
       paymentMethod: 'Cash on Delivery',
       paymentStatus: 'COD Pending',
       paymentId: '',
@@ -196,7 +222,7 @@ router.post('/', requireAuth, async (req, res) => {
 
     const whatsappNotification = getWhatsAppOrderStatus(created);
     res.status(201).json({
-      order: sanitizeOrder(created, true),
+      order: sanitizeOrder(created, true, true),
       customerTrackingToken,
       whatsappNotification
     });
@@ -208,20 +234,36 @@ router.post('/', requireAuth, async (req, res) => {
 
 router.patch('/:id/status', requireAdmin, async (req, res) => {
   try {
-    const { status, note } = req.body;
+    const { status, note, deliveryOtp, otp, pin } = req.body || {};
     const allowed = ['Pending', 'Accepted', 'Preparing', 'Out for Delivery', 'Delivered', 'Cancelled'];
     if (!allowed.includes(status)) {
       return res.status(400).json({ error: 'Invalid order status.' });
     }
 
-    const updated = await store.updateOrderStatus(req.params.id, status, note);
+    const existing = await store.getOrderByIdOrNumber(req.params.id);
+    if (!existing) return res.status(404).json({ error: 'Order not found.' });
+
+    let statusNote = note;
+    let extra = {};
+    if (status === 'Delivered' && existing.deliveryOtp) {
+      const providedPin = deliveryOtp ?? otp ?? pin ?? '';
+      if (!verifyDeliveryOtp(existing.deliveryOtp, providedPin)) {
+        return res.status(400).json({
+          error: 'Enter the valid 4-digit delivery PIN from the customer to complete this order.'
+        });
+      }
+      extra = { deliveryOtpVerified: true };
+      if (!statusNote) statusNote = 'Delivery PIN verified • Order delivered';
+    }
+
+    const updated = await store.updateOrderStatus(req.params.id, status, statusNote, extra);
     if (!updated) return res.status(404).json({ error: 'Order not found.' });
 
     const broadcast = req.app.get('broadcast');
     broadcast('orders:updated', { order: updated });
     broadcast('analytics:updated', { reason: 'order_status_updated' });
 
-    res.json({ order: sanitizeOrder(updated, true) });
+    res.json({ order: sanitizeOrder(updated, true, false) });
   } catch (err) {
     res.status(400).json({ error: err.message });
   }

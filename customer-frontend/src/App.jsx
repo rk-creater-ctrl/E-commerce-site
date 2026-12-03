@@ -366,6 +366,7 @@ export default function App() {
             <strong>Order confirmed!</strong>
             <p>
               Order #{orderConfirmation.orderNumber} is being sent to the kitchen.
+              {orderConfirmation.deliveryOtp ? ` Delivery PIN: ${orderConfirmation.deliveryOtp}.` : ''}
               {orderConfirmation.whatsappNotification?.status === 'sent'
                 ? ' WhatsApp confirmation sent.'
                 : orderConfirmation.whatsappNotification?.status === 'waiting_for_agent'

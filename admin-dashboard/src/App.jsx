@@ -176,6 +176,7 @@ export default function App() {
 
   const [replyDrafts, setReplyDrafts] = useState({});
   const [deliveryAgentDrafts, setDeliveryAgentDrafts] = useState({});
+  const [deliveryOtpDrafts, setDeliveryOtpDrafts] = useState({});
   const [savingDeliveryAgentId, setSavingDeliveryAgentId] = useState('');
   const [orderFilter, setOrderFilter] = useState('all');
 
@@ -378,13 +379,27 @@ export default function App() {
     }
   };
 
-  const handleOrderStatus = async (orderId, status) => {
+  const handleOrderStatus = async (orderId, status, deliveryOtp = '') => {
     try {
       await apiRequest(`/api/orders/${orderId}/status`, {
         method: 'PATCH',
-        body: JSON.stringify({ status })
+        body: JSON.stringify({
+          status,
+          ...(deliveryOtp ? { deliveryOtp } : {})
+        })
       });
-      showToast(`Order marked "${status}" — Customer tracker updated live!`);
+      if (status === 'Delivered') {
+        setDeliveryOtpDrafts((current) => {
+          const next = { ...current };
+          delete next[orderId];
+          return next;
+        });
+      }
+      showToast(
+        status === 'Delivered' && deliveryOtp
+          ? 'Delivery PIN verified — Order marked Delivered!'
+          : `Order marked "${status}" — Customer tracker updated live!`
+      );
       loadAllData();
     } catch (err) {
       showToast(err.message, 'error');
@@ -737,9 +752,43 @@ export default function App() {
               </button>
             )}
             {order.status === 'Out for Delivery' && (
-              <button className="act-btn accept" onClick={() => handleOrderStatus(order._id, 'Delivered')}>
-                <CheckCircle2 size={14} /> Mark Delivered
-              </button>
+              order.hasDeliveryOtp ? (
+                <div className="delivery-otp-verify-box">
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={4}
+                    placeholder="4-digit PIN"
+                    aria-label={`Customer delivery PIN for order ${order.orderNumber}`}
+                    value={deliveryOtpDrafts[order._id] || ''}
+                    onChange={(event) => {
+                      const digits = event.target.value.replace(/\D/g, '').slice(0, 4);
+                      setDeliveryOtpDrafts((current) => ({
+                        ...current,
+                        [order._id]: digits
+                      }));
+                    }}
+                  />
+                  <button
+                    type="button"
+                    className="act-btn accept"
+                    onClick={() =>
+                      handleOrderStatus(order._id, 'Delivered', deliveryOtpDrafts[order._id] || '')
+                    }
+                  >
+                    <CheckCircle2 size={14} /> Verify PIN &amp; Deliver
+                  </button>
+                </div>
+              ) : (
+                <button className="act-btn accept" onClick={() => handleOrderStatus(order._id, 'Delivered')}>
+                  <CheckCircle2 size={14} /> Mark Delivered
+                </button>
+              )
+            )}
+            {order.status === 'Delivered' && order.deliveryOtpVerified && (
+              <span className="otp-verified-tag">
+                <ShieldCheck size={13} /> PIN Verified
+              </span>
             )}
           </div>
         </div>

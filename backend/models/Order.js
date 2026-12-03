@@ -36,6 +36,8 @@ const orderSchema = new mongoose.Schema(
     noContactDelivery: { type: Boolean, default: false },
     whatsappOptIn: { type: Boolean, default: false },
     deliveryAgentPhone: { type: String, default: '' },
+    deliveryOtp: { type: String, default: '' },
+    deliveryOtpVerified: { type: Boolean, default: false },
     trackingToken: { type: String, default: '' },
     whatsappNotificationStatus: {
       type: String,

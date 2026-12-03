@@ -462,7 +462,7 @@ async function createOrder(orderPayload) {
   return order;
 }
 
-async function updateOrderStatus(id, status, note = '') {
+async function updateOrderStatus(id, status, note = '', extra = {}) {
   const entry = { status, timestamp: new Date().toISOString(), note: note || `Order marked as ${status}` };
   if (useMongo) {
     const query = mongoose.Types.ObjectId.isValid(id)
@@ -474,6 +474,9 @@ async function updateOrderStatus(id, status, note = '') {
     if (status === 'Delivered') {
       doc.paymentStatus = 'Paid';
       doc.estimatedMinutes = 0;
+    }
+    if (extra.deliveryOtpVerified !== undefined) {
+      doc.deliveryOtpVerified = Boolean(extra.deliveryOtpVerified);
     }
     doc.statusHistory.push(entry);
     await doc.save();
@@ -488,6 +491,9 @@ async function updateOrderStatus(id, status, note = '') {
   if (status === 'Delivered') {
     order.paymentStatus = 'Paid';
     order.estimatedMinutes = 0;
+  }
+  if (extra.deliveryOtpVerified !== undefined) {
+    order.deliveryOtpVerified = Boolean(extra.deliveryOtpVerified);
   }
   order.statusHistory = [...(order.statusHistory || []), entry];
   order.updatedAt = new Date().toISOString();
