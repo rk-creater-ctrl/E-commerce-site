@@ -95,6 +95,47 @@ async function request(baseUrl, method, urlPath, body = null, headers = {}) {
     assert.strictEqual(adminSignup.status, 201);
     assert.strictEqual(adminSignup.data.user.role, 'admin');
 
+    // 2b. Password-only admin login (initial 12345678) & password change
+    const badAdminLogin = await request(baseUrl, 'POST', '/api/auth/admin-login', {
+      password: 'wrongpassword'
+    });
+    assert.strictEqual(badAdminLogin.status, 401);
+
+    const adminLogin = await request(baseUrl, 'POST', '/api/auth/admin-login', {
+      password: '12345678'
+    });
+    assert.strictEqual(adminLogin.status, 200);
+    assert.strictEqual(adminLogin.data.user.role, 'admin');
+    assert.ok(adminLogin.data.token);
+
+    const deliveryCfgRes = await request(baseUrl, 'GET', '/api/delivery');
+    assert.strictEqual(deliveryCfgRes.status, 200);
+    assert.strictEqual(deliveryCfgRes.data.config.adminPasswordHash, undefined);
+    assert.strictEqual(deliveryCfgRes.data.config.adminPasswordSalt, undefined);
+
+    const changePwdRes = await request(
+      baseUrl,
+      'PUT',
+      '/api/auth/admin-password',
+      { currentPassword: '12345678', newPassword: 'newadminpass99' },
+      { Authorization: `Bearer ${adminLogin.data.token}` }
+    );
+    assert.strictEqual(changePwdRes.status, 200);
+
+    const oldPwdLogin = await request(baseUrl, 'POST', '/api/auth/admin-login', {
+      password: '12345678'
+    });
+    assert.strictEqual(oldPwdLogin.status, 401);
+
+    const newPwdLogin = await request(baseUrl, 'POST', '/api/auth/admin-login', {
+      password: 'newadminpass99'
+    });
+    assert.strictEqual(newPwdLogin.status, 200);
+    assert.strictEqual(newPwdLogin.data.user.role, 'admin');
+
+    const deliveryAfterPwd = await request(baseUrl, 'GET', '/api/delivery');
+    assert.strictEqual(deliveryAfterPwd.data.config.adminPasswordHash, undefined);
+
     // 3. POST /api/auth/config must require admin
     const anonConfig = await request(baseUrl, 'POST', '/api/auth/config', {
       googleClientId: '123.apps.googleusercontent.com'

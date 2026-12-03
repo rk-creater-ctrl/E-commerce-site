@@ -150,6 +150,9 @@ export default function App() {
   const [paymentKeyId, setPaymentKeyId] = useState('');
   const [paymentKeySecret, setPaymentKeySecret] = useState('');
   const [savingPaymentConfig, setSavingPaymentConfig] = useState(false);
+  const [currentAdminPwd, setCurrentAdminPwd] = useState('');
+  const [newAdminPwd, setNewAdminPwd] = useState('');
+  const [savingAdminPwd, setSavingAdminPwd] = useState(false);
   const [analytics, setAnalytics] = useState(null);
 
   const [modalOpen, setModalOpen] = useState(false);
@@ -519,6 +522,27 @@ export default function App() {
       showToast(err.message, 'error');
     } finally {
       setSavingPaymentConfig(false);
+    }
+  };
+
+  const handleUpdateAdminPassword = async (e) => {
+    e.preventDefault();
+    setSavingAdminPwd(true);
+    try {
+      await apiRequest('/api/auth/admin-password', {
+        method: 'PUT',
+        body: JSON.stringify({
+          currentPassword: currentAdminPwd,
+          newPassword: newAdminPwd
+        })
+      });
+      setCurrentAdminPwd('');
+      setNewAdminPwd('');
+      showToast('Admin password updated successfully.');
+    } catch (err) {
+      showToast(err.message, 'error');
+    } finally {
+      setSavingAdminPwd(false);
     }
   };
 
@@ -1880,6 +1904,47 @@ export default function App() {
                 <div>
                   <button type="submit" className="btn-orange-primary" disabled={savingPaymentConfig}>
                     {savingPaymentConfig ? 'Saving…' : 'Save Razorpay Settings'}
+                  </button>
+                </div>
+              </form>
+            </div>
+
+            <div className="panel-card">
+              <h3 style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <ShieldCheck size={20} /> Admin Password
+              </h3>
+              <p className="muted-note">
+                Change the password used to sign in to this Admin Console (initial password: <code>12345678</code>).
+              </p>
+              <form onSubmit={handleUpdateAdminPassword} className="stack-form" style={{ marginTop: 16 }}>
+                <div className="form-grid-2">
+                  <div className="field">
+                    <label htmlFor="admin-curr-pwd">Current Password</label>
+                    <input
+                      id="admin-curr-pwd"
+                      type="password"
+                      value={currentAdminPwd}
+                      onChange={(e) => setCurrentAdminPwd(e.target.value)}
+                      placeholder="Enter current password"
+                      required
+                    />
+                  </div>
+                  <div className="field">
+                    <label htmlFor="admin-new-pwd">New Password (min 6 chars)</label>
+                    <input
+                      id="admin-new-pwd"
+                      type="password"
+                      minLength={6}
+                      value={newAdminPwd}
+                      onChange={(e) => setNewAdminPwd(e.target.value)}
+                      placeholder="Enter new password"
+                      required
+                    />
+                  </div>
+                </div>
+                <div>
+                  <button type="submit" className="btn-orange-primary" disabled={savingAdminPwd}>
+                    {savingAdminPwd ? 'Updating…' : 'Update Admin Password'}
                   </button>
                 </div>
               </form>

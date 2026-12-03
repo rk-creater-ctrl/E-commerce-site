@@ -308,6 +308,12 @@ async function incrementCouponUsage(code) {
   }
 }
 
+function sanitizeDeliveryConfig(cfg) {
+  if (!cfg) return cfg;
+  const { adminPasswordHash, adminPasswordSalt, __v, ...safe } = cfg;
+  return safe;
+}
+
 // ---------- DELIVERY CONFIG ----------
 async function getDeliveryConfig() {
   if (useMongo) {
@@ -316,47 +322,52 @@ async function getDeliveryConfig() {
       const created = await DeliveryConfig.create({});
       cfg = created.toObject();
     }
-    return cfg;
+    return sanitizeDeliveryConfig(cfg);
   }
-  return { ...memoryDb.deliveryConfig };
+  return sanitizeDeliveryConfig({ ...memoryDb.deliveryConfig });
 }
 
 async function updateDeliveryConfig(updates) {
+  const { adminPasswordHash: _h, adminPasswordSalt: _s, ...safeUpdates } = updates || {};
   if (useMongo) {
     let cfg = await DeliveryConfig.findOne();
     if (!cfg) {
-      cfg = await DeliveryConfig.create(updates);
-      return cfg.toObject();
+      cfg = await DeliveryConfig.create(safeUpdates);
+      return sanitizeDeliveryConfig(cfg.toObject());
     }
-    Object.assign(cfg, updates);
+    Object.assign(cfg, safeUpdates);
     await cfg.save();
-    return cfg.toObject();
+    return sanitizeDeliveryConfig(cfg.toObject());
   }
   memoryDb.deliveryConfig = {
     ...memoryDb.deliveryConfig,
-    ...updates,
+    ...safeUpdates,
     baseDistanceKm:
-      updates.baseDistanceKm !== undefined ? Number(updates.baseDistanceKm) : memoryDb.deliveryConfig.baseDistanceKm,
-    baseFee: updates.baseFee !== undefined ? Number(updates.baseFee) : memoryDb.deliveryConfig.baseFee,
-    perKmFee: updates.perKmFee !== undefined ? Number(updates.perKmFee) : memoryDb.deliveryConfig.perKmFee,
+      safeUpdates.baseDistanceKm !== undefined
+        ? Number(safeUpdates.baseDistanceKm)
+        : memoryDb.deliveryConfig.baseDistanceKm,
+    baseFee: safeUpdates.baseFee !== undefined ? Number(safeUpdates.baseFee) : memoryDb.deliveryConfig.baseFee,
+    perKmFee: safeUpdates.perKmFee !== undefined ? Number(safeUpdates.perKmFee) : memoryDb.deliveryConfig.perKmFee,
     freeDeliveryMinOrder:
-      updates.freeDeliveryMinOrder !== undefined
-        ? Number(updates.freeDeliveryMinOrder)
+      safeUpdates.freeDeliveryMinOrder !== undefined
+        ? Number(safeUpdates.freeDeliveryMinOrder)
         : memoryDb.deliveryConfig.freeDeliveryMinOrder,
     maxDeliveryDistanceKm:
-      updates.maxDeliveryDistanceKm !== undefined
-        ? Number(updates.maxDeliveryDistanceKm)
+      safeUpdates.maxDeliveryDistanceKm !== undefined
+        ? Number(safeUpdates.maxDeliveryDistanceKm)
         : memoryDb.deliveryConfig.maxDeliveryDistanceKm,
     cashOnDeliveryEnabled:
-      updates.cashOnDeliveryEnabled !== undefined
-        ? Boolean(updates.cashOnDeliveryEnabled)
+      safeUpdates.cashOnDeliveryEnabled !== undefined
+        ? Boolean(safeUpdates.cashOnDeliveryEnabled)
         : memoryDb.deliveryConfig.cashOnDeliveryEnabled !== false,
     packagingCharge:
-      updates.packagingCharge !== undefined ? Number(updates.packagingCharge) : memoryDb.deliveryConfig.packagingCharge,
+      safeUpdates.packagingCharge !== undefined
+        ? Number(safeUpdates.packagingCharge)
+        : memoryDb.deliveryConfig.packagingCharge,
     updatedAt: new Date().toISOString()
   };
   saveLocalDb();
-  return { ...memoryDb.deliveryConfig };
+  return sanitizeDeliveryConfig({ ...memoryDb.deliveryConfig });
 }
 
 function calculateDeliveryFee(distanceKm, subtotal, cfg) {
@@ -665,6 +676,73 @@ function verifyPassword(password, passwordHash, passwordSalt) {
   return crypto.timingSafeEqual(derived, stored);
 }
 
+async function verifyAdminPassword(password) {
+  const input = String(password || '');
+  if (!input) {
+    throw new Error('Admin password is required.');
+  }
+  let storedHash = '';
+  let storedSalt = '';
+  if (useMongo) {
+    let cfg = await DeliveryConfig.findOne().lean();
+    if (!cfg) {
+      const created = await DeliveryConfig.create({});
+      cfg = created.toObject();
+    }
+    storedHash = cfg.adminPasswordHash || '';
+    storedSalt = cfg.adminPasswordSalt || '';
+  } else {
+    storedHash = memoryDb.deliveryConfig?.adminPasswordHash || '';
+    storedSalt = memoryDb.deliveryConfig?.adminPasswordSalt || '';
+  }
+
+  let valid = false;
+  if (storedHash && storedSalt) {
+    valid = verifyPassword(input, storedHash, storedSalt);
+  } else {
+    const initialPassword = (process.env.ADMIN_PASSWORD || '12345678').trim();
+    const a = crypto.createHash('sha256').update(input).digest();
+    const b = crypto.createHash('sha256').update(initialPassword).digest();
+    valid = crypto.timingSafeEqual(a, b);
+  }
+
+  if (!valid) {
+    throw new Error('Incorrect admin password.');
+  }
+
+  return {
+    _id: 'admin',
+    id: 'admin',
+    name: 'Radha Swami Admin',
+    email: 'admin@radhaswami.in',
+    phone: '',
+    role: 'admin',
+    avatar: ''
+  };
+}
+
+async function updateAdminPassword(currentPassword, newPassword) {
+  await verifyAdminPassword(currentPassword);
+  const next = String(newPassword || '');
+  if (next.length < 6) {
+    throw new Error('New password must be at least 6 characters long.');
+  }
+  const { passwordHash, passwordSalt } = hashPassword(next);
+  if (useMongo) {
+    let cfg = await DeliveryConfig.findOne();
+    if (!cfg) cfg = await DeliveryConfig.create({});
+    cfg.adminPasswordHash = passwordHash;
+    cfg.adminPasswordSalt = passwordSalt;
+    await cfg.save();
+  } else {
+    memoryDb.deliveryConfig.adminPasswordHash = passwordHash;
+    memoryDb.deliveryConfig.adminPasswordSalt = passwordSalt;
+    memoryDb.deliveryConfig.updatedAt = new Date().toISOString();
+    saveLocalDb();
+  }
+  return { success: true };
+}
+
 function sanitizeUser(user) {
   if (!user) return null;
   const { passwordHash, passwordSalt, __v, ...safe } = user;
@@ -969,6 +1047,8 @@ module.exports = {
   registerEmailUser,
   loginEmailUser,
   findOrCreateGoogleUser,
+  verifyAdminPassword,
+  updateAdminPassword,
   getUserById,
   getCustomersWithStats
 };

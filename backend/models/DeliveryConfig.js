@@ -14,7 +14,9 @@ const deliveryConfigSchema = new mongoose.Schema(
     packagingCharge: { type: Number, default: 5 },
     freeDeliveryEnabled: { type: Boolean, default: true },
     freeDeliveryMinOrder: { type: Number, default: 999 },
-    maxDeliveryDistanceKm: { type: Number, default: 25 }
+    maxDeliveryDistanceKm: { type: Number, default: 25 },
+    adminPasswordHash: { type: String, default: '' },
+    adminPasswordSalt: { type: String, default: '' }
   },
   { timestamps: true }
 );

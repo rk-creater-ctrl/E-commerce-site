@@ -68,6 +68,28 @@ router.post('/login', async (req, res) => {
   }
 });
 
+// Dedicated Password-Only Admin Console Sign In (initial password: 12345678)
+router.post('/admin-login', async (req, res) => {
+  try {
+    const { password } = req.body || {};
+    const user = await store.verifyAdminPassword(password);
+    const token = signToken(user);
+    res.json({ token, user });
+  } catch (err) {
+    res.status(401).json({ error: err.message });
+  }
+});
+
+router.put('/admin-password', requireAdmin, async (req, res) => {
+  try {
+    const { currentPassword, newPassword } = req.body || {};
+    const result = await store.updateAdminPassword(currentPassword, newPassword);
+    res.json(result);
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
 // Optional Google OAuth 2.0 Sign In
 router.post('/google', async (req, res) => {
   try {
