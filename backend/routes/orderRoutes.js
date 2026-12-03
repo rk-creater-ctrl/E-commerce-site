@@ -1,0 +1,269 @@
+const crypto = require('crypto');
+const express = require('express');
+const store = require('../services/store');
+const { requireAuth, optionalAuth, requireAdmin } = require('../middleware/auth');
+const {
+  prepareOrder,
+  claimVerifiedCheckout,
+  releaseCheckoutClaim,
+  markCheckoutConsumed
+} = require('../services/razorpayCheckout');
+const {
+  normalizeIndianPhone,
+  sendOrderConfirmation
+} = require('../services/whatsappNotifications');
+
+const router = express.Router();
+const PLACEHOLDER_EMAILS = new Set(['customer@shreemithai.in', 'guest@customer.in']);
+
+function getWhatsAppOrderStatus(order) {
+  if (!order.whatsappOptIn) return { status: 'not_requested' };
+  return { status: 'waiting_for_agent' };
+}
+
+function canAccessOrderDetails(order, user, trackingToken = '') {
+  const savedToken = String(order.trackingToken || '');
+  const providedToken = String(trackingToken || '');
+  if (savedToken && providedToken) {
+    const savedBuf = Buffer.from(savedToken, 'utf8');
+    const providedBuf = Buffer.from(providedToken, 'utf8');
+    if (savedBuf.length === providedBuf.length && crypto.timingSafeEqual(savedBuf, providedBuf)) {
+      return true;
+    }
+  }
+  if (!user) return false;
+  if (user.role === 'admin') return true;
+
+  const customer = order.user || {};
+  const sameId =
+    user.id &&
+    customer.id &&
+    customer.id !== 'guest' &&
+    String(user.id) === String(customer.id);
+  const userEmail = String(user.email || '').trim().toLowerCase();
+  const customerEmail = String(customer.email || '').trim().toLowerCase();
+  const sameEmail =
+    customer.id !== 'guest' &&
+    userEmail &&
+    customerEmail &&
+    !PLACEHOLDER_EMAILS.has(userEmail) &&
+    !PLACEHOLDER_EMAILS.has(customerEmail) &&
+    userEmail === customerEmail;
+  const userPhone = normalizeIndianPhone(user.phone);
+  const customerPhone = normalizeIndianPhone(customer.phone);
+
+  return Boolean(
+    sameId ||
+      sameEmail ||
+      (userPhone && customerPhone && userPhone === customerPhone)
+  );
+}
+
+function sanitizeOrder(order, includeDeliveryAgentPhone) {
+  const sanitized = { ...order };
+  delete sanitized.trackingToken;
+  delete sanitized.whatsappNotificationSentFor;
+  if (!includeDeliveryAgentPhone) delete sanitized.deliveryAgentPhone;
+  return sanitized;
+}
+
+router.get('/', requireAuth, async (req, res) => {
+  try {
+    const isAdmin = req.user.role === 'admin';
+    const emailFilter = isAdmin ? req.query.email || null : req.user.email || null;
+    const phoneFilter = isAdmin ? req.query.phone || null : req.user.phone || null;
+    const userIdFilter = isAdmin ? null : req.user.id || null;
+    const allMode = isAdmin && !req.query.email && !req.query.phone;
+    const orders = await store.getOrders(
+      allMode ? null : emailFilter,
+      allMode ? null : phoneFilter,
+      allMode ? null : userIdFilter
+    );
+    const visibleOrders = orders.map((order) =>
+      sanitizeOrder(order, canAccessOrderDetails(order, req.user))
+    );
+    res.json({ orders: visibleOrders });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.get('/track/:orderNumber', optionalAuth, async (req, res) => {
+  try {
+    const order = await store.getOrderByIdOrNumber(req.params.orderNumber);
+    if (!order) {
+      return res.status(404).json({ error: 'Order not found. Please check your Order ID (e.g. ORD-10029).' });
+    }
+    const allowed = canAccessOrderDetails(order, req.user, req.get('X-Order-Tracking-Token'));
+    if (!allowed) {
+      return res.status(403).json({
+        error: 'Please sign in with the account used for this order to view tracking details.'
+      });
+    }
+    res.json({ order: sanitizeOrder(order, true) });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.post('/', optionalAuth, async (req, res) => {
+  try {
+    const {
+      paymentMethod,
+      paymentId,
+      gatewayOrderId
+    } = req.body || {};
+
+    const isCod = paymentMethod === 'Cash on Delivery';
+    if (!isCod) {
+      if (!gatewayOrderId || !paymentId) {
+        return res.status(402).json({ error: 'A verified Razorpay payment is required for online orders.' });
+      }
+
+      const checkout = claimVerifiedCheckout(gatewayOrderId, paymentId);
+      if (!checkout) {
+        return res.status(402).json({ error: 'Payment is not verified. Please complete checkout again.' });
+      }
+      if (checkout.createdOrder) {
+        return res.json({
+          order: sanitizeOrder(checkout.createdOrder, true),
+          customerTrackingToken: checkout.createdOrder.trackingToken || ''
+        });
+      }
+
+      const customerTrackingToken = crypto.randomBytes(32).toString('hex');
+      let created;
+      try {
+        created = await store.createOrder({
+          ...checkout.order,
+          trackingToken: customerTrackingToken,
+          paymentMethod: checkout.method,
+          paymentStatus: 'Paid',
+          paymentId: checkout.paymentId,
+          gatewayOrderId,
+          status: 'Pending',
+          statusHistory: [
+            {
+              status: 'Pending',
+              timestamp: new Date().toISOString(),
+              note: `Order placed & paid via Razorpay (${checkout.paymentId})`
+            }
+          ]
+        });
+        markCheckoutConsumed(gatewayOrderId, created);
+      } catch (err) {
+        releaseCheckoutClaim(gatewayOrderId);
+        throw err;
+      }
+      if (checkout.order.couponCode) await store.incrementCouponUsage(checkout.order.couponCode);
+
+      const broadcast = req.app.get('broadcast');
+      broadcast('orders:created', { order: created });
+      broadcast('analytics:updated', { reason: 'order_created' });
+      const whatsappNotification = getWhatsAppOrderStatus(created);
+      return res.status(201).json({
+        order: sanitizeOrder(created, true),
+        customerTrackingToken,
+        whatsappNotification
+      });
+    }
+
+    const { order } = await prepareOrder(req.body, req.user, { isCod: true });
+    const customerTrackingToken = crypto.randomBytes(32).toString('hex');
+
+    const created = await store.createOrder({
+      ...order,
+      trackingToken: customerTrackingToken,
+      paymentMethod: 'Cash on Delivery',
+      paymentStatus: 'COD Pending',
+      paymentId: '',
+      gatewayOrderId: '',
+      status: 'Pending',
+      statusHistory: [
+        {
+          status: 'Pending',
+          timestamp: new Date().toISOString(),
+          note: 'Order placed (Cash on Delivery)'
+        }
+      ]
+    });
+
+    if (order.couponCode) await store.incrementCouponUsage(order.couponCode);
+
+    const broadcast = req.app.get('broadcast');
+    broadcast('orders:created', { order: created });
+    broadcast('analytics:updated', { reason: 'order_created' });
+
+    const whatsappNotification = getWhatsAppOrderStatus(created);
+    res.status(201).json({
+      order: sanitizeOrder(created, true),
+      customerTrackingToken,
+      whatsappNotification
+    });
+  } catch (err) {
+    console.error('Create order error:', err);
+    res.status(err.status || 400).json({ error: err.message });
+  }
+});
+
+router.patch('/:id/status', requireAdmin, async (req, res) => {
+  try {
+    const { status, note } = req.body;
+    const allowed = ['Pending', 'Accepted', 'Preparing', 'Out for Delivery', 'Delivered', 'Cancelled'];
+    if (!allowed.includes(status)) {
+      return res.status(400).json({ error: 'Invalid order status.' });
+    }
+
+    const updated = await store.updateOrderStatus(req.params.id, status, note);
+    if (!updated) return res.status(404).json({ error: 'Order not found.' });
+
+    const broadcast = req.app.get('broadcast');
+    broadcast('orders:updated', { order: updated });
+    broadcast('analytics:updated', { reason: 'order_status_updated' });
+
+    res.json({ order: sanitizeOrder(updated, true) });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+router.patch('/:id/delivery-agent', requireAdmin, async (req, res) => {
+  try {
+    const agentDigits = normalizeIndianPhone(req.body.phone);
+    if (!agentDigits) {
+      return res.status(400).json({ error: 'Enter a valid Indian delivery agent mobile number.' });
+    }
+    const agentPhone = `+91${agentDigits}`;
+    const assigned = await store.updateOrderDeliveryAgent(req.params.id, agentPhone);
+    if (!assigned) return res.status(404).json({ error: 'Order not found.' });
+
+    let whatsappNotification = { status: 'not_requested' };
+    if (assigned.whatsappOptIn) {
+      const claimed = await store.claimOrderWhatsAppNotification(req.params.id, agentPhone);
+      if (claimed) {
+        try {
+          whatsappNotification = await sendOrderConfirmation(claimed);
+          await store.updateOrderWhatsAppNotification(
+            req.params.id,
+            whatsappNotification.status === 'sent' ? 'sent' : 'failed',
+            agentPhone
+          );
+        } catch (err) {
+          console.warn(`WhatsApp confirmation for ${assigned.orderNumber} failed: ${err.message}`);
+          whatsappNotification = { status: 'failed' };
+          await store.updateOrderWhatsAppNotification(req.params.id, 'failed', agentPhone);
+        }
+      } else {
+        whatsappNotification = { status: assigned.whatsappNotificationStatus || 'sending' };
+      }
+    }
+
+    const updated = await store.getOrderByIdOrNumber(req.params.id);
+    req.app.get('broadcast')('orders:updated', { order: updated });
+    res.json({ order: sanitizeOrder(updated, true), whatsappNotification });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+module.exports = router;

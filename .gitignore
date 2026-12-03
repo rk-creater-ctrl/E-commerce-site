@@ -1,0 +1,15 @@
+# Dependencies and generated builds
+**/node_modules/
+**/dist/
+coverage/
+*.log
+npm-debug.log*
+
+# Local secrets
+**/.env
+**/.env.*
+!backend/.env.example
+backend/.env.*.tmp
+
+# Local customer/order data
+backend/data/*.json

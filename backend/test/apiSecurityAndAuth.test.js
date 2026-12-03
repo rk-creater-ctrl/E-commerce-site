@@ -1,0 +1,210 @@
+// Run: node test/apiSecurityAndAuth.test.js (isolated temp JSON DB)
+const assert = require('assert');
+const fs = require('fs');
+const http = require('http');
+const os = require('os');
+const path = require('path');
+const express = require('express');
+
+const tempDbFile = path.join(os.tmpdir(), `radha-swami-test-${Date.now()}.json`);
+process.env.DB_DATA_FILE = tempDbFile;
+process.env.MONGO_URI = 'mongodb://127.0.0.1:1/nonexistent_test_db';
+process.env.JWT_SECRET = 'test_jwt_secret_1234567890';
+
+const store = require('../services/store');
+const authRoutes = require('../routes/authRoutes');
+const orderRoutes = require('../routes/orderRoutes');
+const productRoutes = require('../routes/productRoutes');
+const { router: deliveryRoutes } = require('../routes/deliveryRoutes');
+
+async function request(baseUrl, method, urlPath, body = null, headers = {}) {
+  const res = await fetch(`${baseUrl}${urlPath}`, {
+    method,
+    headers: {
+      'Content-Type': 'application/json',
+      ...headers
+    },
+    ...(body ? { body: JSON.stringify(body) } : {})
+  });
+  const data = await res.json().catch(() => ({}));
+  return { status: res.status, data };
+}
+
+(async () => {
+  await store.initDataStore();
+  assert.strictEqual(store.getStorageMode(), 'persistent-json-db');
+
+  const app = express();
+  app.use(express.json());
+  app.set('broadcast', () => {});
+  app.use('/api/auth', authRoutes);
+  app.use('/api/orders', orderRoutes);
+  app.use('/api/products', productRoutes);
+  app.use('/api/delivery', deliveryRoutes);
+
+  const server = http.createServer(app);
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+  const baseUrl = `http://127.0.0.1:${port}`;
+
+  try {
+    // 1. Phone-only customer signup & login
+    const phoneSignup = await request(baseUrl, 'POST', '/api/auth/signup', {
+      name: 'Phone Customer',
+      phone: '9876543211',
+      password: 'password123'
+    });
+    assert.strictEqual(phoneSignup.status, 201);
+    assert.ok(phoneSignup.data.token);
+    assert.strictEqual(phoneSignup.data.user.role, 'customer');
+    assert.strictEqual(phoneSignup.data.user.phone, '9876543211');
+
+    const phoneLogin = await request(baseUrl, 'POST', '/api/auth/login', {
+      identifier: '+91 98765-43211',
+      password: 'password123'
+    });
+    assert.strictEqual(phoneLogin.status, 200);
+    assert.ok(phoneLogin.data.token);
+
+    const meRes = await request(baseUrl, 'GET', '/api/auth/me', null, {
+      Authorization: `Bearer ${phoneLogin.data.token}`
+    });
+    assert.strictEqual(meRes.status, 200);
+    assert.strictEqual(meRes.data.user.phone, '9876543211');
+
+    const badMe = await request(baseUrl, 'GET', '/api/auth/me', null, {
+      Authorization: 'Bearer invalid.jwt.token'
+    });
+    assert.strictEqual(badMe.status, 401);
+
+    // 2. Email customer signup & admin signup
+    const cust2 = await request(baseUrl, 'POST', '/api/auth/signup', {
+      name: 'Email Customer',
+      email: 'buyer@example.com',
+      phone: '9876543212',
+      password: 'password123'
+    });
+    assert.strictEqual(cust2.status, 201);
+
+    const adminSignup = await request(baseUrl, 'POST', '/api/auth/signup', {
+      name: 'Admin User',
+      email: 'admin@shreemithai.com',
+      phone: '9876543210',
+      password: 'adminpassword123'
+    });
+    assert.strictEqual(adminSignup.status, 201);
+    assert.strictEqual(adminSignup.data.user.role, 'admin');
+
+    // 3. POST /api/auth/config must require admin
+    const anonConfig = await request(baseUrl, 'POST', '/api/auth/config', {
+      googleClientId: '123.apps.googleusercontent.com'
+    });
+    assert.strictEqual(anonConfig.status, 401);
+
+    const custConfig = await request(
+      baseUrl,
+      'POST',
+      '/api/auth/config',
+      { googleClientId: '123.apps.googleusercontent.com' },
+      { Authorization: `Bearer ${cust2.data.token}` }
+    );
+    assert.strictEqual(custConfig.status, 403);
+
+    // 4. GET /api/orders requires auth and isolates orders per customer
+    const anonOrders = await request(baseUrl, 'GET', '/api/orders');
+    assert.strictEqual(anonOrders.status, 401);
+
+    // 5. COD order ignores tampered unitPrice and uses catalog price
+    const productsRes = await request(baseUrl, 'GET', '/api/products');
+    const firstProd = productsRes.data.products[0];
+    const [variantKey, realPrice] = Object.entries(firstProd.prices).find(([, v]) => v > 0);
+
+    const codOrder = await request(
+      baseUrl,
+      'POST',
+      '/api/orders',
+      {
+        user: { id: 'spoofed-id', email: 'victim@example.com', name: 'Spoofer' },
+        items: [
+          {
+            productId: firstProd._id,
+            name: firstProd.name,
+            variant: variantKey,
+            unitPrice: 1, // tampered client price!
+            quantity: 2
+          }
+        ],
+        deliveryAddress: {
+          label: 'Home',
+          street: '12 Station Road',
+          city: 'Rewa',
+          pincode: '486001',
+          lat: 24.5445,
+          lng: 81.3095
+        },
+        paymentMethod: 'Cash on Delivery'
+      },
+      { Authorization: `Bearer ${phoneLogin.data.token}` }
+    );
+    assert.strictEqual(codOrder.status, 201);
+    assert.strictEqual(codOrder.data.order.subtotal, realPrice * 2);
+    assert.strictEqual(codOrder.data.order.items[0].unitPrice, realPrice);
+    assert.strictEqual(codOrder.data.order.user.id, phoneLogin.data.user._id);
+    assert.strictEqual(codOrder.data.order.user.email, '');
+
+    const orderNum = codOrder.data.order.orderNumber;
+    const trackingToken = codOrder.data.customerTrackingToken;
+    assert.ok(trackingToken);
+
+    // Phone-only user sees their own order; email user does not
+    const phoneOrders = await request(baseUrl, 'GET', '/api/orders', null, {
+      Authorization: `Bearer ${phoneLogin.data.token}`
+    });
+    assert.strictEqual(phoneOrders.status, 200);
+    assert.strictEqual(phoneOrders.data.orders.length, 1);
+    assert.strictEqual(phoneOrders.data.orders[0].orderNumber, orderNum);
+
+    const cust2Orders = await request(baseUrl, 'GET', '/api/orders', null, {
+      Authorization: `Bearer ${cust2.data.token}`
+    });
+    assert.strictEqual(cust2Orders.status, 200);
+    assert.strictEqual(cust2Orders.data.orders.length, 0);
+
+    // 6. Track endpoint blocks unauthorized access & handles multi-byte UTF-8 token safely
+    const anonTrack = await request(baseUrl, 'GET', `/api/orders/track/${orderNum}`);
+    assert.strictEqual(anonTrack.status, 403);
+
+    const otherUserTrack = await request(baseUrl, 'GET', `/api/orders/track/${orderNum}`, null, {
+      Authorization: `Bearer ${cust2.data.token}`
+    });
+    assert.strictEqual(otherUserTrack.status, 403);
+
+    const utf8TokenTrack = await request(baseUrl, 'GET', `/api/orders/track/${orderNum}`, null, {
+      'X-Order-Tracking-Token': 'é'.repeat(64)
+    });
+    assert.strictEqual(utf8TokenTrack.status, 403);
+
+    const validTokenTrack = await request(baseUrl, 'GET', `/api/orders/track/${orderNum}`, null, {
+      'X-Order-Tracking-Token': trackingToken
+    });
+    assert.strictEqual(validTokenTrack.status, 200);
+    assert.strictEqual(validTokenTrack.data.order.orderNumber, orderNum);
+
+    const ownerTrack = await request(baseUrl, 'GET', `/api/orders/track/${orderNum}`, null, {
+      Authorization: `Bearer ${phoneLogin.data.token}`
+    });
+    assert.strictEqual(ownerTrack.status, 200);
+
+    console.log('all api security and auth tests passed');
+  } finally {
+    server.close();
+    try {
+      fs.unlinkSync(tempDbFile);
+    } catch (err) {
+      if (err.code !== 'ENOENT') throw err;
+    }
+  }
+})().catch((err) => {
+  console.error(err);
+  process.exitCode = 1;
+});
