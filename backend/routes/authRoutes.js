@@ -24,16 +24,18 @@ router.post('/config', requireAdmin, (req, res) => {
       });
     }
     process.env.GOOGLE_CLIENT_ID = clientId;
-    let envContent = fs.existsSync(ENV_PATH) ? fs.readFileSync(ENV_PATH, 'utf8') : '';
-    if (/^GOOGLE_CLIENT_ID=.*$/m.test(envContent)) {
-      envContent = envContent.replace(/^GOOGLE_CLIENT_ID=.*$/m, `GOOGLE_CLIENT_ID=${clientId}`);
-    } else {
-      const sep = envContent && !envContent.endsWith('\n') ? '\n' : '';
-      envContent = `${envContent}${sep}GOOGLE_CLIENT_ID=${clientId}\n`;
+    if (!process.env.VERCEL) {
+      let envContent = fs.existsSync(ENV_PATH) ? fs.readFileSync(ENV_PATH, 'utf8') : '';
+      if (/^GOOGLE_CLIENT_ID=.*$/m.test(envContent)) {
+        envContent = envContent.replace(/^GOOGLE_CLIENT_ID=.*$/m, `GOOGLE_CLIENT_ID=${clientId}`);
+      } else {
+        const sep = envContent && !envContent.endsWith('\n') ? '\n' : '';
+        envContent = `${envContent}${sep}GOOGLE_CLIENT_ID=${clientId}\n`;
+      }
+      const tmpPath = `${ENV_PATH}.${process.pid}.tmp`;
+      fs.writeFileSync(tmpPath, envContent, { encoding: 'utf8', mode: 0o600 });
+      fs.renameSync(tmpPath, ENV_PATH);
     }
-    const tmpPath = `${ENV_PATH}.${process.pid}.tmp`;
-    fs.writeFileSync(tmpPath, envContent, { encoding: 'utf8', mode: 0o600 });
-    fs.renameSync(tmpPath, ENV_PATH);
     res.json({ success: true, googleClientId: clientId });
   } catch (err) {
     res.status(500).json({ error: 'Failed to save Google Client ID: ' + err.message });

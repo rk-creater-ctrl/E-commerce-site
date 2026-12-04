@@ -140,7 +140,7 @@ router.post('/', requireAuth, async (req, res) => {
         return res.status(402).json({ error: 'A verified Razorpay payment is required for online orders.' });
       }
 
-      const checkout = claimVerifiedCheckout(gatewayOrderId, paymentId);
+      const checkout = await claimVerifiedCheckout(gatewayOrderId, paymentId);
       if (!checkout) {
         return res.status(402).json({ error: 'Payment is not verified. Please complete checkout again.' });
       }
@@ -173,9 +173,9 @@ router.post('/', requireAuth, async (req, res) => {
             }
           ]
         });
-        markCheckoutConsumed(gatewayOrderId, created);
+        await markCheckoutConsumed(gatewayOrderId, created);
       } catch (err) {
-        releaseCheckoutClaim(gatewayOrderId);
+        await releaseCheckoutClaim(gatewayOrderId);
         throw err;
       }
       if (checkout.order.couponCode) await store.incrementCouponUsage(checkout.order.couponCode);

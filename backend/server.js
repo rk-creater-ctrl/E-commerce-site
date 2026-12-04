@@ -4,7 +4,9 @@ const fs = require('fs');
 const http = require('http');
 const express = require('express');
 const cors = require('cors');
+const mongoose = require('mongoose');
 const { initDataStore, getStorageMode } = require('./services/store');
+const SyncState = require('./models/SyncState');
 
 const authRoutes = require('./routes/authRoutes');
 const productRoutes = require('./routes/productRoutes');
@@ -20,21 +22,42 @@ const chatRoutes = require('./routes/chatRoutes');
 const app = express();
 const server = http.createServer(app);
 
+let initPromise = null;
+async function ensureInitialized() {
+  if (!initPromise) {
+    initPromise = initDataStore().catch((err) => {
+      initPromise = null;
+      throw err;
+    });
+  }
+  await initPromise;
+}
+
 app.use(
   cors({
     origin: true,
     credentials: true,
-    allowedHeaders: ['Content-Type', 'Authorization', 'X-Auth-Token', 'X-Admin-Token']
+    allowedHeaders: ['Content-Type', 'Authorization', 'X-Auth-Token', 'X-Admin-Token', 'X-Order-Tracking-Token']
   })
 );
 app.use(express.json({ limit: '5mb' }));
+
+// Ensure database/store is initialized on every request (for serverless cold starts)
+app.use('/api', async (_req, _res, next) => {
+  try {
+    await ensureInitialized();
+    next();
+  } catch (err) {
+    next(err);
+  }
+});
 
 // Static food photography served to both Customer Website & Admin Dashboard
 app.use('/uploads', express.static(path.join(__dirname, 'public')));
 
 // Monotonic sync counter for real-time 2-way storefront <-> admin updates
 let syncVersion = 1;
-let lastSyncEvent = { event: 'init', timestamp: Date.now() };
+let lastSyncEvent = { event: 'init', version: 1, timestamp: Date.now() };
 const syncEventHistory = [];
 
 function broadcast(event, _payload = {}) {
@@ -42,24 +65,74 @@ function broadcast(event, _payload = {}) {
   lastSyncEvent = { event, version: syncVersion, timestamp: Date.now() };
   syncEventHistory.push(lastSyncEvent);
   if (syncEventHistory.length > 100) syncEventHistory.shift();
+
+  if (mongoose.connection.readyState === 1) {
+    SyncState.findByIdAndUpdate(
+      'global',
+      {
+        $inc: { version: 1 },
+        $set: { lastEvent: { event, timestamp: lastSyncEvent.timestamp } },
+        $push: { events: { $each: [{ event, timestamp: lastSyncEvent.timestamp }], $slice: -50 } }
+      },
+      { upsert: true, new: true }
+    )
+      .then((doc) => {
+        if (!doc) return;
+        const v = doc.version;
+        const ts = doc.lastEvent?.timestamp || Date.now();
+        return SyncState.updateOne(
+          { _id: 'global', version: v },
+          {
+            $set: {
+              lastEvent: { event, version: v, timestamp: ts },
+              [`events.${Math.max(0, (doc.events?.length || 1) - 1)}.version`]: v
+            }
+          }
+        );
+      })
+      .catch((err) => console.warn('SyncState update warning:', err.message));
+  }
 }
 
 app.set('broadcast', broadcast);
 
-app.get('/api/sync', (req, res) => {
+app.get('/api/sync', async (req, res) => {
   const since = Number(req.query.since);
+  if (mongoose.connection.readyState === 1) {
+    try {
+      let state = await SyncState.findById('global').lean();
+      if (!state) {
+        state = { version: 1, lastEvent: { event: 'init', version: 1, timestamp: Date.now() }, events: [] };
+      }
+      const events = Number.isSafeInteger(since)
+        ? (state.events || []).filter((event) => Number(event.version) > since)
+        : [];
+      return res.json({
+        version: state.version || 1,
+        lastEvent: state.lastEvent || { event: 'init', version: state.version || 1 },
+        events
+      });
+    } catch (err) {
+      console.warn('SyncState read warning:', err.message);
+    }
+  }
   const events = Number.isSafeInteger(since)
     ? syncEventHistory.filter((event) => event.version > since)
     : [];
   res.json({ version: syncVersion, lastEvent: lastSyncEvent, events });
 });
 
-app.get('/api/health', (_req, res) => {
+app.get('/api/health', async (_req, res) => {
+  let version = syncVersion;
+  if (mongoose.connection.readyState === 1) {
+    const state = await SyncState.findById('global').lean().catch(() => null);
+    if (state?.version) version = state.version;
+  }
   res.json({
     status: 'ok',
     service: 'Radha Swami API',
     storageMode: getStorageMode(),
-    syncVersion,
+    syncVersion: version,
     timestamp: new Date().toISOString()
   });
 });
@@ -106,8 +179,12 @@ app.get('*', (req, res, next) => {
 const PORT = Number(process.env.PORT) || 5000;
 const HOST = process.env.HOST || '0.0.0.0';
 
-initDataStore().then(() => {
-  server.listen(PORT, HOST, () => {
-    console.log(`🚀 Radha Swami Full-Stack App & API Server running on http://${HOST}:${PORT}`);
+if (require.main === module) {
+  ensureInitialized().then(() => {
+    server.listen(PORT, HOST, () => {
+      console.log(`🚀 Radha Swami Full-Stack App & API Server running on http://${HOST}:${PORT}`);
+    });
   });
-});
+}
+
+module.exports = { app, ensureInitialized };

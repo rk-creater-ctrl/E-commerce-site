@@ -1,6 +1,7 @@
 # Dependencies and generated builds
 **/node_modules/
 **/dist/
+.vercel/
 coverage/
 *.log
 npm-debug.log*

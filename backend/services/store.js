@@ -1,3 +1,4 @@
+const os = require('os');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
@@ -13,7 +14,11 @@ const { normalizeIndianPhone } = require('./whatsappNotifications');
 const { calculateDeliveryBreakdown } = require('./deliveryPricing');
 const { createSeedData, makeId } = require('../data/seedData');
 
-const DB_FILE = process.env.DB_DATA_FILE || path.join(__dirname, '..', 'data', 'database.json');
+const DB_FILE =
+  process.env.DB_DATA_FILE ||
+  (process.env.VERCEL
+    ? path.join(os.tmpdir(), 'radha-swami-database.json')
+    : path.join(__dirname, '..', 'data', 'database.json'));
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 let useMongo = false;
@@ -98,9 +103,15 @@ function loadLocalDb() {
 }
 
 async function initDataStore() {
+  if (mongoose.connection.readyState === 1) {
+    useMongo = true;
+    return;
+  }
   const uri = process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/shree_mithai_shop';
   try {
-    await mongoose.connect(uri, { serverSelectionTimeoutMS: 2000 });
+    await mongoose.connect(uri, {
+      serverSelectionTimeoutMS: process.env.MONGO_URI ? 6000 : 2000
+    });
     await ensureUserEmailIndex();
     useMongo = true;
     console.log('✅ Connected to MongoDB:', uri);

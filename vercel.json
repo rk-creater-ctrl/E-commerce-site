@@ -1,0 +1,14 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "buildCommand": "npm run vercel-build",
+  "outputDirectory": "dist",
+  "redirects": [
+    { "source": "/admin", "destination": "/admin-app/", "permanent": false }
+  ],
+  "rewrites": [
+    { "source": "/api/(.*)", "destination": "/api/index.js" },
+    { "source": "/admin-app", "destination": "/admin-app/index.html" },
+    { "source": "/admin-app/((?!assets/).*)", "destination": "/admin-app/index.html" },
+    { "source": "/((?!api/|assets/|admin-app/|uploads/).*)", "destination": "/index.html" }
+  ]
+}

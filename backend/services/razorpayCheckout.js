@@ -1,13 +1,22 @@
+const os = require('os');
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
+const mongoose = require('mongoose');
 const store = require('./store');
+const CheckoutSession = require('../models/CheckoutSession');
 const { computeRoadDistanceKm, calculateDeliveryBreakdown } = require('./deliveryPricing');
 const { normalizeIndianPhone } = require('./whatsappNotifications');
 
 const SESSION_TTL_MS = 15 * 60 * 1000;
 const ENV_PATH = path.join(__dirname, '..', '.env');
-const SESSIONS_FILE = path.join(__dirname, '..', 'data', 'checkout-sessions.json');
+const SESSIONS_FILE = process.env.VERCEL
+  ? path.join(os.tmpdir(), 'radha-swami-checkout-sessions.json')
+  : path.join(__dirname, '..', 'data', 'checkout-sessions.json');
+
+function isMongoReady() {
+  return mongoose.connection.readyState === 1;
+}
 
 function loadSessions() {
   const map = new Map();
@@ -84,20 +93,22 @@ function configureCredentials({ keyId, keySecret }) {
   }
 
   const secretToSave = nextKeySecret || current.keySecret;
-  const existingContent = fs.existsSync(ENV_PATH) ? fs.readFileSync(ENV_PATH, 'utf8') : '';
-  const updatedContent = updateEnvValue(
-    updateEnvValue(existingContent, 'RAZORPAY_KEY_ID', nextKeyId),
-    'RAZORPAY_KEY_SECRET',
-    secretToSave
-  );
-  const temporaryPath = `${ENV_PATH}.${process.pid}.tmp`;
+  if (!process.env.VERCEL) {
+    const existingContent = fs.existsSync(ENV_PATH) ? fs.readFileSync(ENV_PATH, 'utf8') : '';
+    const updatedContent = updateEnvValue(
+      updateEnvValue(existingContent, 'RAZORPAY_KEY_ID', nextKeyId),
+      'RAZORPAY_KEY_SECRET',
+      secretToSave
+    );
+    const temporaryPath = `${ENV_PATH}.${process.pid}.tmp`;
 
-  try {
-    fs.writeFileSync(temporaryPath, updatedContent, { encoding: 'utf8', mode: 0o600 });
-    fs.renameSync(temporaryPath, ENV_PATH);
-  } catch (error) {
-    if (fs.existsSync(temporaryPath)) fs.unlinkSync(temporaryPath);
-    throw new Error(`Could not save Razorpay settings: ${error.message}`);
+    try {
+      fs.writeFileSync(temporaryPath, updatedContent, { encoding: 'utf8', mode: 0o600 });
+      fs.renameSync(temporaryPath, ENV_PATH);
+    } catch (error) {
+      if (fs.existsSync(temporaryPath)) fs.unlinkSync(temporaryPath);
+      throw new Error(`Could not save Razorpay settings: ${error.message}`);
+    }
   }
 
   process.env.RAZORPAY_KEY_ID = nextKeyId;
@@ -329,17 +340,29 @@ async function createRazorpayOrder(checkout, authUser = null) {
     throw new Error('Razorpay returned an order with an unexpected amount or currency.');
   }
 
-  pruneSessions();
-  checkoutSessions.set(razorpayOrder.id, {
-    status: 'created',
-    createdAt: Date.now(),
-    amountPaise: totalPaise,
-    order,
-    paymentId: '',
-    paymentMethod: '',
-    createdOrder: null
-  });
-  saveSessions();
+  if (isMongoReady()) {
+    await CheckoutSession.create({
+      gatewayOrderId: razorpayOrder.id,
+      status: 'created',
+      amountPaise: totalPaise,
+      order,
+      paymentId: '',
+      paymentMethod: '',
+      createdOrder: null
+    });
+  } else {
+    pruneSessions();
+    checkoutSessions.set(razorpayOrder.id, {
+      status: 'created',
+      createdAt: Date.now(),
+      amountPaise: totalPaise,
+      order,
+      paymentId: '',
+      paymentMethod: '',
+      createdOrder: null
+    });
+    saveSessions();
+  }
 
   return {
     gatewayOrderId: razorpayOrder.id,
@@ -350,9 +373,14 @@ async function createRazorpayOrder(checkout, authUser = null) {
 }
 
 async function verifyRazorpayPayment({ orderId, paymentId, signature }) {
-  pruneSessions();
   const credentials = getCredentials();
-  const session = checkoutSessions.get(orderId);
+  let session;
+  if (isMongoReady()) {
+    session = await CheckoutSession.findOne({ gatewayOrderId: orderId }).lean();
+  } else {
+    pruneSessions();
+    session = checkoutSessions.get(orderId);
+  }
   if (!credentials || !session) {
     throw new Error('Payment session not found or expired. Please start checkout again.');
   }
@@ -379,14 +407,38 @@ async function verifyRazorpayPayment({ orderId, paymentId, signature }) {
     throw new Error('Razorpay has not confirmed a captured payment for this order.');
   }
 
-  session.status = 'verified';
-  session.paymentId = paymentId;
-  session.paymentMethod = normalizePaymentMethod(payment.method);
-  saveSessions();
-  return { paymentId, gatewayOrderId: orderId, method: session.paymentMethod };
+  const method = normalizePaymentMethod(payment.method);
+  if (isMongoReady()) {
+    await CheckoutSession.updateOne(
+      { gatewayOrderId: orderId },
+      { $set: { status: 'verified', paymentId, paymentMethod: method } }
+    );
+  } else {
+    session.status = 'verified';
+    session.paymentId = paymentId;
+    session.paymentMethod = method;
+    saveSessions();
+  }
+  return { paymentId, gatewayOrderId: orderId, method };
 }
 
-function claimVerifiedCheckout(orderId, paymentId) {
+async function claimVerifiedCheckout(orderId, paymentId) {
+  if (isMongoReady()) {
+    const existing = await CheckoutSession.findOne({ gatewayOrderId: orderId, paymentId }).lean();
+    if (!existing) return null;
+    if (existing.status === 'consumed') return { createdOrder: existing.createdOrder };
+    const claimed = await CheckoutSession.findOneAndUpdate(
+      { gatewayOrderId: orderId, paymentId, status: 'verified' },
+      { $set: { status: 'processing' } },
+      { new: true }
+    ).lean();
+    if (!claimed) return null;
+    return {
+      order: claimed.order,
+      method: claimed.paymentMethod,
+      paymentId: claimed.paymentId
+    };
+  }
   const session = checkoutSessions.get(orderId);
   if (!session || session.paymentId !== paymentId) return null;
   if (session.status === 'consumed') return { createdOrder: session.createdOrder };
@@ -400,7 +452,14 @@ function claimVerifiedCheckout(orderId, paymentId) {
   };
 }
 
-function releaseCheckoutClaim(orderId) {
+async function releaseCheckoutClaim(orderId) {
+  if (isMongoReady()) {
+    await CheckoutSession.updateOne(
+      { gatewayOrderId: orderId, status: 'processing' },
+      { $set: { status: 'verified' } }
+    );
+    return;
+  }
   const session = checkoutSessions.get(orderId);
   if (session?.status === 'processing') {
     session.status = 'verified';
@@ -408,7 +467,14 @@ function releaseCheckoutClaim(orderId) {
   }
 }
 
-function markCheckoutConsumed(orderId, createdOrder) {
+async function markCheckoutConsumed(orderId, createdOrder) {
+  if (isMongoReady()) {
+    await CheckoutSession.updateOne(
+      { gatewayOrderId: orderId, status: 'processing' },
+      { $set: { status: 'consumed', createdOrder } }
+    );
+    return;
+  }
   const session = checkoutSessions.get(orderId);
   if (!session || session.status !== 'processing') return;
   session.status = 'consumed';

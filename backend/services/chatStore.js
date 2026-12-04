@@ -1,11 +1,55 @@
-// Small JSON-file store for cancellation requests and enquiries.
+// JSON-file store for cancellation requests and enquiries, with MongoDB sync for serverless deployments.
+const os = require('os');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const mongoose = require('mongoose');
+const ChatData = require('../models/ChatData');
 
-const FILE = () => process.env.CHAT_DATA_FILE || path.join(__dirname, '..', 'data', 'chat.json');
+const FILE = () =>
+  process.env.CHAT_DATA_FILE ||
+  (process.env.VERCEL
+    ? path.join(os.tmpdir(), 'radha-swami-chat.json')
+    : path.join(__dirname, '..', 'data', 'chat.json'));
+
+let mongoCache = null;
+
+function isMongoReady() {
+  return !process.env.CHAT_DATA_FILE && mongoose.connection.readyState === 1;
+}
+
+async function syncFromMongo() {
+  if (!isMongoReady()) return;
+  let doc = await ChatData.findById('default').lean();
+  if (!doc) {
+    doc = await ChatData.create({ _id: 'default', cancellations: [], enquiries: [] });
+    doc = doc.toObject();
+  }
+  mongoCache = {
+    cancellations: Array.isArray(doc.cancellations) ? doc.cancellations : [],
+    enquiries: Array.isArray(doc.enquiries) ? doc.enquiries : []
+  };
+}
+
+async function flushToMongo() {
+  if (!isMongoReady() || !mongoCache) return;
+  await ChatData.findByIdAndUpdate(
+    'default',
+    {
+      $set: {
+        cancellations: mongoCache.cancellations,
+        enquiries: mongoCache.enquiries
+      }
+    },
+    { upsert: true }
+  );
+}
 
 function load() {
+  if (isMongoReady() && mongoCache) {
+    return mongoCache;
+  }
+
   let contents;
   try {
     contents = fs.readFileSync(FILE(), 'utf8');
@@ -27,6 +71,11 @@ function load() {
 }
 
 function save(data) {
+  if (isMongoReady()) {
+    mongoCache = data;
+    flushToMongo().catch((err) => console.warn('Chat Mongo flush warning:', err.message));
+    return;
+  }
   fs.mkdirSync(path.dirname(FILE()), { recursive: true });
   fs.writeFileSync(FILE(), JSON.stringify(data, null, 2));
 }
@@ -86,6 +135,8 @@ function updateEnquiry(id, patch) {
 }
 
 module.exports = {
+  syncFromMongo,
+  flushToMongo,
   addCancellation,
   latestCancellation,
   listCancellations,
