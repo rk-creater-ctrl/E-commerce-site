@@ -187,4 +187,5 @@ if (require.main === module) {
   });
 }
 
-module.exports = { app, ensureInitialized };
+app.ensureInitialized = ensureInitialized;
+module.exports = app;

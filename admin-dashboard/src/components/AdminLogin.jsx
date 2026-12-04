@@ -134,7 +134,7 @@ export default function AdminLogin({ onLoginSuccess }) {
       <div className="login-split-shell">
         <aside className="login-hero-panel">
           <div className="login-brand-lockup">
-            <img className="login-brand-mark" src="/radha-swami-logo.jpg" alt="" />
+            <img className="login-brand-mark" src={`${import.meta.env.BASE_URL}radha-swami-logo.jpg`} alt="" />
             <span>Radha Swami</span>
           </div>
           <div className="hero-pill-tag">ADMIN COMMAND CENTER</div>
