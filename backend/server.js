@@ -151,7 +151,10 @@ chatRoutes.setBroadcast(broadcast);
 app.use('/api/chat', chatRoutes);
 
 // Serve Admin Dashboard build at /admin-app (and /admin convenience redirect)
-const adminDistPath = path.join(__dirname, '..', 'admin-dashboard', 'dist');
+const adminNestedDistPath = path.join(__dirname, '..', 'admin-dashboard', 'dist', 'admin-app');
+const adminDistPath = fs.existsSync(path.join(adminNestedDistPath, 'index.html'))
+  ? adminNestedDistPath
+  : path.join(__dirname, '..', 'admin-dashboard', 'dist');
 app.get('/admin', (_req, res) => res.redirect('/admin-app/'));
 app.use('/admin-app', express.static(adminDistPath));
 app.get('/admin-app/*', (_req, res) => {
