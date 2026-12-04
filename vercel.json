@@ -3,13 +3,7 @@
   "services": {
     "admin-dashboard": {
       "root": "admin-dashboard",
-      "framework": "vite",
-      "rewrites": [
-        {
-          "source": "/((?!assets/|radha-swami-logo\\.jpg).*)",
-          "destination": "/index.html"
-        }
-      ]
+      "framework": "vite"
     },
     "backend": {
       "root": "backend",
@@ -56,10 +50,17 @@
       }
     },
     {
-      "source": "/admin-app/(.*)",
+      "source": "/admin-app/(assets/.*|radha-swami-logo\\.jpg)",
       "destination": {
         "service": "admin-dashboard",
         "path": "/$1"
+      }
+    },
+    {
+      "source": "/admin-app/(.*)",
+      "destination": {
+        "service": "admin-dashboard",
+        "path": "/"
       }
     },
     {
