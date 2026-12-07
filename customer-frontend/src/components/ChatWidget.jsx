@@ -13,22 +13,28 @@ function getSessionId() {
 }
 
 const css = `
-.cw-btn{position:fixed;right:20px;bottom:20px;width:58px;height:58px;padding:0;border-radius:50%;border:2px solid #ff5200;background:#fff;color:#fff;font-size:26px;cursor:pointer;box-shadow:0 6px 20px rgba(0,0,0,.25);z-index:9999;overflow:hidden}
+.cw-fab-stack{position:fixed;right:20px;bottom:20px;display:flex;align-items:center;gap:12px;z-index:9999}
+.cw-ig-btn{width:50px;height:50px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(135deg,#f58529 0%,#dd2a7b 52%,#8134af 82%,#515bd4 100%);color:#fff;box-shadow:0 6px 20px rgba(221,42,123,.38);border:2px solid #fff;text-decoration:none;transition:transform .16s,box-shadow .16s}
+.cw-ig-btn:hover{transform:translateY(-2px) scale(1.05);box-shadow:0 10px 24px rgba(221,42,123,.48)}
+.cw-btn{width:58px;height:58px;padding:0;border-radius:50%;border:2px solid #ff5200;background:#fff;color:#fff;font-size:26px;cursor:pointer;box-shadow:0 6px 20px rgba(0,0,0,.25);overflow:hidden;flex-shrink:0}
 .cw-btn-open{border:0;background:#ff5200}
 .cw-launcher-img{display:block;width:100%;height:100%;object-fit:cover}
-.cw-panel{position:fixed;right:20px;bottom:90px;width:min(370px,calc(100vw - 24px));height:min(520px,calc(100vh - 120px));background:#fff;border-radius:16px;box-shadow:0 12px 40px rgba(0,0,0,.28);display:flex;flex-direction:column;overflow:hidden;z-index:9999;font-family:'Plus Jakarta Sans',system-ui,sans-serif}
+.cw-panel{position:fixed;right:20px;bottom:92px;width:min(380px,calc(100vw - 24px));height:min(520px,calc(100vh - 122px));background:#fff;border-radius:16px;box-shadow:0 12px 40px rgba(0,0,0,.28);display:flex;flex-direction:column;overflow:hidden;z-index:9999;font-family:'Plus Jakarta Sans',system-ui,sans-serif}
 .cw-head{background:#fff7ed;color:#311b12;padding:14px 16px;font-weight:700;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #fed7aa}
 .cw-agent-brand{display:flex;align-items:center;gap:10px}
 .cw-agent-avatar{width:38px;height:38px;flex:0 0 38px;border-radius:50%;object-fit:cover;background:#fff;border:1px solid #fed7aa}
-.cw-head small{display:block;font-weight:500;color:#9a3412;font-size:12px}
+.cw-head small{display:block;font-weight:500;color:#9a3412;font-size:11.5px}
 .cw-x{background:none;border:0;color:#311b12;font-size:20px;cursor:pointer}
 .cw-body{flex:1;overflow-y:auto;padding:14px;background:#fffaf6;display:flex;flex-direction:column;gap:8px}
-.cw-msg{max-width:85%;padding:9px 12px;border-radius:14px;font-size:14px;line-height:1.4;white-space:pre-wrap;word-break:break-word}
+.cw-msg{max-width:85%;padding:9px 12px;border-radius:14px;font-size:14px;line-height:1.45;white-space:pre-wrap;word-break:break-word}
 .cw-bot{background:#fff;border:1px solid #eadfd2;align-self:flex-start;color:#2a1a1a}
 .cw-bot-row{width:100%;display:flex;align-items:flex-end;gap:6px;align-self:flex-start}
 .cw-msg-avatar{width:26px;height:26px;flex:0 0 26px;border-radius:50%;object-fit:cover;background:#fff;border:1px solid #eadfd2}
 .cw-bot-row .cw-msg{max-width:calc(100% - 32px)}
 .cw-me{background:#ff5200;color:#fff;align-self:flex-end}
+.cw-contact-links{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.cw-contact-link{display:inline-flex;align-items:center;gap:5px;padding:5px 10px;border-radius:999px;font-size:12px;font-weight:700;text-decoration:none;border:1px solid #fed7aa;background:#fff7ed;color:#9a3412}
+.cw-contact-link.ig{border-color:#fbcfe8;background:#fdf2f8;color:#9d174d}
 .cw-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:2px}
 .cw-chip{border:1px solid #ff5200;background:#fff;color:#9a3412;border-radius:999px;padding:6px 12px;font-size:13px;font-weight:600;cursor:pointer}
 .cw-form{display:flex;gap:8px;padding:10px;border-top:1px solid #eadfd2;background:#fff}
@@ -36,20 +42,30 @@ const css = `
 .cw-send{background:#ff5200;border:0;border-radius:10px;padding:0 16px;font-weight:700;color:#fff;cursor:pointer}
 .cw-send:disabled{opacity:.55;cursor:default}
 @media(max-width:760px){
-  .cw-btn{right:14px;bottom:calc(76px + env(safe-area-inset-bottom))}
-  .cw-panel{right:12px;bottom:calc(132px + env(safe-area-inset-bottom));width:calc(100vw - 24px);height:min(520px,calc(100vh - 156px));max-height:calc(100dvh - 156px)}
+  .cw-fab-stack{right:14px;bottom:calc(76px + env(safe-area-inset-bottom));gap:10px}
+  .cw-ig-btn{width:46px;height:46px}
+  .cw-btn{width:54px;height:54px}
+  .cw-panel{right:12px;bottom:calc(136px + env(safe-area-inset-bottom));width:calc(100vw - 24px);height:min(520px,calc(100vh - 156px));max-height:calc(100dvh - 156px)}
 }
 `;
 
 const initialQuickReplies = [
-  'Track my order',
+  'About my order',
   'Cancel an order',
-  'Issue with my order',
-  'Payment / refund',
-  'Talk to support'
+  'Contact support'
 ];
 
-export default function ChatWidget({ open: controlledOpen, onOpenChange }) {
+function InstagramGlyph() {
+  return (
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <rect x="2.5" y="2.5" width="19" height="19" rx="5.5" />
+      <circle cx="12" cy="12" r="4.2" />
+      <circle cx="17.5" cy="6.5" r="1.1" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
+export default function ChatWidget({ open: controlledOpen, onOpenChange, storeInfo }) {
   const [localOpen, setLocalOpen] = useState(false);
   const open = typeof controlledOpen === 'boolean' ? controlledOpen : localOpen;
   const setOpen = onOpenChange || setLocalOpen;
@@ -59,13 +75,21 @@ export default function ChatWidget({ open: controlledOpen, onOpenChange }) {
   const [messages, setMessages] = useState([
     {
       from: 'bot',
-      text: 'Namaste! I can track your order, help with an issue, request a cancellation, or connect you with our team.'
+      text: 'Namaste! Welcome to Radha Swami Sweets. Ask me about your order, request an order cancellation, or view our direct support contact details.'
     }
   ]);
   const sessionId = useRef(null);
   if (!sessionId.current) sessionId.current = getSessionId();
   const endRef = useRef(null);
   const started = useRef(false);
+
+  const phones =
+    Array.isArray(storeInfo?.contactPhones) && storeInfo.contactPhones.length
+      ? storeInfo.contactPhones
+      : ['9755310549', '9630093056'];
+  const instagramHandle = storeInfo?.instagramHandle || '@radhaswamisweetsrewa';
+  const instagramUrl =
+    storeInfo?.instagramUrl || 'https://www.instagram.com/radhaswamisweetsrewa/';
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -90,10 +114,10 @@ export default function ChatWidget({ open: controlledOpen, onOpenChange }) {
         started.current = false;
         setMessages((current) => [
           ...current,
-          { from: 'bot', text: `I could not connect to support: ${err.message}. Please try again.` }
+          { from: 'bot', text: `I could not connect to support: ${err.message}. You can call us on +91 ${phones[0]} or +91 ${phones[1] || phones[0]}.` }
         ]);
       });
-  }, [open]);
+  }, [open, phones]);
 
   async function send(text) {
     const message = text.trim();
@@ -119,7 +143,7 @@ export default function ChatWidget({ open: controlledOpen, onOpenChange }) {
     } catch (err) {
       setMessages((current) => [
         ...current,
-        { from: 'bot', text: `I could not reach support: ${err.message}. Please try again.` }
+        { from: 'bot', text: `I could not reach support: ${err.message}. Please call us directly on +91 ${phones[0]}.` }
       ]);
     } finally {
       setBusy(false);
@@ -130,13 +154,13 @@ export default function ChatWidget({ open: controlledOpen, onOpenChange }) {
     <>
       <style>{css}</style>
       {open && (
-        <div className="cw-panel" role="dialog" aria-label="Radha Swami help chat">
+        <div className="cw-panel" role="dialog" aria-label="Radha Swami Sweets help chat">
           <div className="cw-head">
             <div className="cw-agent-brand">
               <img className="cw-agent-avatar" src="/agent-avatar.jpg" alt="" />
               <div>
-                Radha Swami Help
-                <small>Track • Issues • Cancellation • Support</small>
+                {storeInfo?.shopName || 'Radha Swami Sweets'} Help
+                <small>About Order • Order Cancel • Support Desk</small>
               </div>
             </div>
             <button
@@ -149,18 +173,44 @@ export default function ChatWidget({ open: controlledOpen, onOpenChange }) {
             </button>
           </div>
           <div className="cw-body" aria-live="polite">
-            {messages.map((message, index) =>
-              message.from === 'me' ? (
-                <div key={`${index}-${message.from}`} className="cw-msg cw-me">
-                  {message.text}
-                </div>
-              ) : (
+            {messages.map((message, index) => {
+              if (message.from === 'me') {
+                return (
+                  <div key={`${index}-${message.from}`} className="cw-msg cw-me">
+                    {message.text}
+                  </div>
+                );
+              }
+              const hasSupportContact =
+                message.text.includes('9755310549') ||
+                message.text.includes('9630093056') ||
+                message.text.includes('@radhaswamisweetsrewa');
+              return (
                 <div key={`${index}-${message.from}`} className="cw-bot-row">
                   <img className="cw-msg-avatar" src="/agent-avatar.jpg" alt="" />
-                  <div className="cw-msg cw-bot">{message.text}</div>
+                  <div className="cw-msg cw-bot">
+                    <div>{message.text}</div>
+                    {hasSupportContact && (
+                      <div className="cw-contact-links">
+                        {phones.map((num) => (
+                          <a key={num} className="cw-contact-link" href={`tel:+91${num}`}>
+                            📞 {num}
+                          </a>
+                        ))}
+                        <a
+                          className="cw-contact-link ig"
+                          href={instagramUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                        >
+                          📸 {instagramHandle}
+                        </a>
+                      </div>
+                    )}
+                  </div>
                 </div>
-              )
-            )}
+              );
+            })}
             {chips.length > 0 && (
               <div className="cw-chips">
                 {chips.map((chip) => (
@@ -195,7 +245,7 @@ export default function ChatWidget({ open: controlledOpen, onOpenChange }) {
               className="cw-in"
               value={input}
               onChange={(event) => setInput(event.target.value)}
-              placeholder="Type a message…"
+              placeholder="Ask about your order or support…"
               maxLength={1000}
               aria-label="Message to help agent"
             />
@@ -205,15 +255,27 @@ export default function ChatWidget({ open: controlledOpen, onOpenChange }) {
           </form>
         </div>
       )}
-      <button
-        type="button"
-        className={`cw-btn ${open ? 'cw-btn-open' : ''}`}
-        onClick={() => setOpen(!open)}
-        aria-label={open ? 'Close help chat' : 'Open help chat'}
-        title="Radha Swami Help"
-      >
-        {open ? '×' : <img className="cw-launcher-img" src="/agent-avatar.jpg" alt="" />}
-      </button>
+      <div className="cw-fab-stack">
+        <a
+          href={instagramUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="cw-ig-btn"
+          aria-label={`Follow Radha Swami Sweets on Instagram ${instagramHandle}`}
+          title={`Instagram ${instagramHandle}`}
+        >
+          <InstagramGlyph />
+        </a>
+        <button
+          type="button"
+          className={`cw-btn ${open ? 'cw-btn-open' : ''}`}
+          onClick={() => setOpen(!open)}
+          aria-label={open ? 'Close help chat' : 'Open help chat'}
+          title="Radha Swami Sweets Help"
+        >
+          {open ? '×' : <img className="cw-launcher-img" src="/agent-avatar.jpg" alt="" />}
+        </button>
+      </div>
     </>
   );
 }

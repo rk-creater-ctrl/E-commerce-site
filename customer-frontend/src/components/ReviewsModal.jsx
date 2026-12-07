@@ -97,7 +97,7 @@ export default function ReviewsModal({ product, user, onClose, onReviewSubmitted
                 <p>{r.comment}</p>
                 {r.adminReply && (
                   <div className="store-reply">
-                    <strong>Radha Swami Reply:</strong> {r.adminReply}
+                    <strong>Radha Swami Sweets Reply:</strong> {r.adminReply}
                   </div>
                 )}
               </div>

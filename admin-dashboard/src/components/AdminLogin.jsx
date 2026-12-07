@@ -134,25 +134,25 @@ export default function AdminLogin({ onLoginSuccess }) {
       <div className="login-split-shell">
         <aside className="login-hero-panel">
           <div className="login-brand-lockup">
-            <img className="login-brand-mark" src={`${import.meta.env.BASE_URL}radha-swami-logo.jpg`} alt="" />
-            <span>Radha Swami</span>
+            <img className="login-brand-mark" src={`${import.meta.env.BASE_URL}radha-swami-logo.jpg`} alt="Radha Swami Sweets" />
+            <span>Radha Swami Sweets</span>
           </div>
-          <div className="hero-pill-tag">ADMIN COMMAND CENTER</div>
+          <div className="hero-pill-tag">MAKING MOMENTS • ADMIN CONSOLE</div>
           <h1>Manage orders &amp;<br /><span>your live menu.</span></h1>
-          <p>Sign in with your admin password to accept orders, update item names &amp; images, and track sales.</p>
+          <p>Bakery | Restaurant | Dairy | Snacks • Shop No. 10–11, Tansen Complex, Sirmour Chowk, Rewa.</p>
           <div className="hero-feature-stack">
-            <div className="hero-feat-row"><Bell size={18} /> Instant live order alerts &amp; status control</div>
-            <div className="hero-feat-row"><Package size={18} /> Edit menu items, prices &amp; product photos</div>
+            <div className="hero-feat-row"><Bell size={18} /> Instant live order alerts &amp; PIN verification</div>
+            <div className="hero-feat-row"><Package size={18} /> Manage Sweets, Cakes, Dry Fruits, Bakery &amp; Dairy</div>
             <div className="hero-feat-row"><ShieldCheck size={18} /> Password-protected store admin access</div>
           </div>
-          <p className="login-hero-footer">© {new Date().getFullYear()} Radha Swami</p>
+          <p className="login-hero-footer">© {new Date().getFullYear()} Radha Swami Sweets • Making Moments</p>
         </aside>
 
         <section className="login-form-panel">
           <div style={s.card}>
             <div className="login-form-heading">
               <h2>Admin Sign In</h2>
-              <p>Enter your admin password to access the Radha Swami Admin Panel.</p>
+              <p>Enter your admin password to access the Radha Swami Sweets Admin Panel.</p>
             </div>
 
             {error && <div style={s.errorBox}>{error}</div>}
@@ -193,7 +193,7 @@ export default function AdminLogin({ onLoginSuccess }) {
 
             <div style={s.footNote}>
               <ShieldCheck size={15} color="#FF5200" />
-              <span>Radha Swami Partner Admin Console</span>
+              <span>Radha Swami Sweets • Partner Admin Console</span>
             </div>
           </div>
         </section>

@@ -117,7 +117,7 @@ export default function OrderTracker({ user, activeOrder, myOrders, onSelectOrde
       <div className="sw-tracker-top-card">
         <div>
           <h2>Live Order &amp; Delivery Tracking</h2>
-          <p>Real-time kitchen &amp; GPS delivery route synced directly with Radha Swami</p>
+          <p>Real-time kitchen &amp; GPS delivery route synced directly with Radha Swami Sweets</p>
         </div>
 
         <form className="sw-track-search" onSubmit={handleLookup}>
@@ -193,7 +193,7 @@ export default function OrderTracker({ user, activeOrder, myOrders, onSelectOrde
 
             {/* Shop Origin Pin */}
             <div className="route-pin shop" style={{ left: '11%', top: '60%' }}>
-              <span>🏪 Radha Swami</span>
+              <span>🏪 Radha Swami Sweets</span>
             </div>
 
             {/* Live Moving Delivery Partner Scooter */}

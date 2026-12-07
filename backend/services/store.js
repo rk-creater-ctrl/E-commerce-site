@@ -85,13 +85,64 @@ function saveLocalDb() {
   fs.renameSync(tmpFile, DB_FILE);
 }
 
+const LEGACY_CATEGORY_MAP = {
+  'Bengali & Dairy Sweets': 'Sweets',
+  'Namkeen & Savory': 'Namkeen',
+  'Festive Gift Boxes': 'Gift Hampers',
+  'Hot Snacks': 'Namkeen'
+};
+
+function migrateMemoryDbToV3() {
+  if (!memoryDb) return;
+  const seed = createSeedData();
+  const cfg = memoryDb.deliveryConfig || {};
+  const needsBrandUpdate = !cfg.brandV3Migrated || cfg.shopName === 'Radha Swami';
+  if (memoryDb.schemaVersion >= 3 && !needsBrandUpdate) return;
+  const isLegacyShop = !cfg.shopName || cfg.shopName === 'Radha Swami';
+  memoryDb.deliveryConfig = {
+    ...seed.deliveryConfig,
+    ...cfg,
+    shopName: isLegacyShop ? 'Radha Swami Sweets' : cfg.shopName,
+    shopTagline: cfg.shopTagline || 'Making Moments',
+    shopCategory: cfg.shopCategory || 'Bakery | Restaurant | Dairy | Snacks',
+    shopAddress:
+      !cfg.shopAddress || cfg.shopAddress === 'Station Road, Civil Lines, Main Market'
+        ? seed.deliveryConfig.shopAddress
+        : cfg.shopAddress,
+    contactPhones:
+      Array.isArray(cfg.contactPhones) && cfg.contactPhones.length
+        ? cfg.contactPhones
+        : seed.deliveryConfig.contactPhones,
+    instagramHandle: cfg.instagramHandle || seed.deliveryConfig.instagramHandle,
+    instagramUrl: cfg.instagramUrl || seed.deliveryConfig.instagramUrl,
+    shopLat: cfg.shopLat && cfg.shopLat !== 24.5362 ? cfg.shopLat : seed.deliveryConfig.shopLat,
+    shopLng: cfg.shopLng && cfg.shopLng !== 81.3037 ? cfg.shopLng : seed.deliveryConfig.shopLng,
+    brandV3Migrated: true
+  };
+  memoryDb.products = (memoryDb.products || []).map((p) => ({
+    ...p,
+    category: LEGACY_CATEGORY_MAP[p.category] || p.category
+  }));
+  const existingCats = new Set(memoryDb.products.map((p) => p.category));
+  const missingSeedProducts = seed.products.filter((p) => !existingCats.has(p.category));
+  if (missingSeedProducts.length) {
+    memoryDb.products.push(...missingSeedProducts);
+  }
+  memoryDb.schemaVersion = 3;
+}
+
 function loadLocalDb() {
   if (fs.existsSync(DB_FILE)) {
     try {
       const parsed = JSON.parse(fs.readFileSync(DB_FILE, 'utf8'));
-      // Upgrade schema v1 -> v2 (adds per-piece pricing & expanded gourmet catalog)
       if (parsed && parsed.schemaVersion >= 2) {
         memoryDb = parsed;
+        const prevSchema = parsed.schemaVersion;
+        const prevMigrated = Boolean(parsed.deliveryConfig?.brandV3Migrated);
+        migrateMemoryDbToV3();
+        if (prevSchema < 3 || !prevMigrated) {
+          saveLocalDb();
+        }
         return;
       }
     } catch (err) {
@@ -100,6 +151,68 @@ function loadLocalDb() {
   }
   memoryDb = createSeedData();
   saveLocalDb();
+}
+
+async function migrateMongoToV3() {
+  const seed = createSeedData();
+  const rawCfg = await DeliveryConfig.collection.findOne({});
+  if (!rawCfg) {
+    await DeliveryConfig.create((({ _id, ...rest }) => rest)(seed.deliveryConfig));
+    return;
+  }
+
+  const needsBrandUpdate =
+    !rawCfg.brandV3Migrated ||
+    !rawCfg.shopName ||
+    rawCfg.shopName === 'Radha Swami' ||
+    !rawCfg.shopAddress ||
+    rawCfg.shopAddress === 'Station Road, Civil Lines, Main Market';
+
+  if (needsBrandUpdate) {
+    await DeliveryConfig.collection.updateOne(
+      { _id: rawCfg._id },
+      {
+        $set: {
+          shopName:
+            !rawCfg.shopName || rawCfg.shopName === 'Radha Swami'
+              ? 'Radha Swami Sweets'
+              : rawCfg.shopName,
+          shopAddress:
+            !rawCfg.shopAddress || rawCfg.shopAddress === 'Station Road, Civil Lines, Main Market'
+              ? seed.deliveryConfig.shopAddress
+              : rawCfg.shopAddress,
+          shopTagline: rawCfg.shopTagline || seed.deliveryConfig.shopTagline,
+          shopCategory: rawCfg.shopCategory || seed.deliveryConfig.shopCategory,
+          contactPhones:
+            Array.isArray(rawCfg.contactPhones) && rawCfg.contactPhones.length
+              ? rawCfg.contactPhones
+              : seed.deliveryConfig.contactPhones,
+          instagramHandle: rawCfg.instagramHandle || seed.deliveryConfig.instagramHandle,
+          instagramUrl: rawCfg.instagramUrl || seed.deliveryConfig.instagramUrl,
+          shopLat:
+            rawCfg.shopLat && rawCfg.shopLat !== 24.5362
+              ? rawCfg.shopLat
+              : seed.deliveryConfig.shopLat,
+          shopLng:
+            rawCfg.shopLng && rawCfg.shopLng !== 81.3037
+              ? rawCfg.shopLng
+              : seed.deliveryConfig.shopLng,
+          brandV3Migrated: true
+        }
+      }
+    );
+  }
+
+  for (const [legacyCat, nextCat] of Object.entries(LEGACY_CATEGORY_MAP)) {
+    await Product.collection.updateMany({ category: legacyCat }, { $set: { category: nextCat } });
+  }
+  const existingCats = new Set(await Product.distinct('category'));
+  const toInsert = seed.products
+    .filter((p) => !existingCats.has(p.category))
+    .map(({ _id, ...rest }) => rest);
+  if (toInsert.length) {
+    await Product.insertMany(toInsert);
+  }
 }
 
 async function initDataStore() {
@@ -125,7 +238,9 @@ async function initDataStore() {
       await User.insertMany(seed.users.map(({ _id, ...rest }) => rest));
       await Order.insertMany(seed.orders.map(({ _id, ...rest }) => rest));
       await Review.insertMany(seed.reviews.map(({ _id, ...rest }) => rest));
-      console.log('🌱 Seeded MongoDB with initial Radha Swami catalog.');
+      console.log('🌱 Seeded MongoDB with initial Radha Swami Sweets catalog.');
+    } else {
+      await migrateMongoToV3();
     }
   } catch (_err) {
     useMongo = false;
@@ -730,7 +845,7 @@ async function verifyAdminPassword(password) {
   return {
     _id: 'admin',
     id: 'admin',
-    name: 'Radha Swami Admin',
+    name: 'Radha Swami Sweets Admin',
     email: 'admin@radhaswami.in',
     phone: '',
     role: 'admin',

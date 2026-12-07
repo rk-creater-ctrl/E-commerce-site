@@ -61,8 +61,8 @@ export default function PaymentGatewayModal({
         key: session.keyId,
         amount: session.amount,
         currency: session.currency,
-        name: 'Radha Swami',
-        description: 'Fresh Sweets & Snacks Order',
+        name: 'Radha Swami Sweets',
+        description: 'Making Moments • Fresh Sweets, Bakery & Snacks',
         order_id: session.gatewayOrderId,
         prefill: {
           name: customer?.name || '',
@@ -119,7 +119,7 @@ export default function PaymentGatewayModal({
               <img src="/radha-swami-logo.jpg" alt="" />
             </div>
             <div>
-              <h4>Radha Swami</h4>
+              <h4>Radha Swami Sweets</h4>
               <span><Lock size={11} /> Secure checkout by Razorpay</span>
             </div>
           </div>

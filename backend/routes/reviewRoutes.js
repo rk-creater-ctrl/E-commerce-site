@@ -22,7 +22,7 @@ router.post('/', optionalAuth, async (req, res) => {
 
     const review = await store.createReview({
       productId,
-      productName: productName || 'Radha Swami Special',
+      productName: productName || 'Radha Swami Sweets Special',
       orderNumber: orderNumber || '',
       userName: req.user?.name || userName || 'Verified Customer',
       userEmail: req.user?.email || userEmail || '',

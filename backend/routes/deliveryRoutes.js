@@ -21,10 +21,20 @@ router.get('/public', async (_req, res) => {
     const cfg = await store.getDeliveryConfig();
     res.json({
       store: {
-        shopName: cfg.shopName,
-        shopAddress: cfg.shopAddress,
-        shopLat: cfg.shopLat || 24.5362,
-        shopLng: cfg.shopLng || 81.3037,
+        shopName: cfg.shopName || 'Radha Swami Sweets',
+        shopTagline: cfg.shopTagline || 'Making Moments',
+        shopCategory: cfg.shopCategory || 'Bakery | Restaurant | Dairy | Snacks',
+        shopAddress:
+          cfg.shopAddress ||
+          'Shop No. 10–11, Tansen Complex, Sirmour Chowk, Rewa, Madhya Pradesh, India',
+        contactPhones:
+          Array.isArray(cfg.contactPhones) && cfg.contactPhones.length
+            ? cfg.contactPhones
+            : ['9755310549', '9630093056'],
+        instagramHandle: cfg.instagramHandle || '@radhaswamisweetsrewa',
+        instagramUrl: cfg.instagramUrl || 'https://www.instagram.com/radhaswamisweetsrewa/',
+        shopLat: cfg.shopLat || 24.5315,
+        shopLng: cfg.shopLng || 81.2942,
         isStoreOpen: cfg.isStoreOpen,
         cashOnDeliveryEnabled: cfg.cashOnDeliveryEnabled !== false,
         freeDeliveryEnabled: cfg.freeDeliveryEnabled,
@@ -46,8 +56,8 @@ router.post('/calculate', async (req, res) => {
     let dist = Number(fallbackDist) || 2.5;
     if (lat !== undefined && lng !== undefined && Number.isFinite(Number(lat)) && Number.isFinite(Number(lng))) {
       dist = computeRoadDistanceKm(
-        Number(config.shopLat || 24.5362),
-        Number(config.shopLng || 81.3037),
+        Number(config.shopLat || 24.5315),
+        Number(config.shopLng || 81.2942),
         Number(lat),
         Number(lng)
       );

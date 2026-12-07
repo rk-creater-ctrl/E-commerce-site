@@ -289,15 +289,15 @@ function UnifiedAuthForm({ onSuccess, onCloseModal = null, showBrand = true }) {
           <div style={s.logoBox}>
             <img
               src="/radha-swami-logo.jpg"
-              alt=""
-              style={{ width: '100%', height: '100%', objectFit: 'contain', borderRadius: 14, background: '#fff' }}
+              alt="Radha Swami Sweets"
+              style={{ width: '100%', height: '100%', objectFit: 'contain', borderRadius: 14, background: '#0b0505', padding: 3 }}
             />
           </div>
-          <h1 style={s.brandTitle}>Radha Swami</h1>
+          <h1 style={s.brandTitle}>Radha Swami Sweets</h1>
           <p style={s.brandSub}>
             {mode === 'signin'
-              ? 'Sign in once — automatically routes to Storefront or Admin Console'
-              : 'Create your account in seconds to start ordering fresh sweets & snacks'}
+              ? 'Making Moments • Bakery | Restaurant | Dairy | Snacks'
+              : 'Create your account to order fresh Sweets, Cakes, Bakery & Dairy treats'}
           </p>
         </div>
       ) : (
@@ -473,10 +473,10 @@ export function CustomerLoginPage({ onSuccess }) {
     <div className="sw-login-gate-page">
       <header className="sw-gate-header">
         <div className="sw-gate-brand">
-          <img className="sw-brand-logo" src="/radha-swami-logo.jpg" alt="" />
+          <img className="sw-brand-logo" src="/radha-swami-logo.jpg" alt="Radha Swami Sweets" />
           <div>
-            <strong>Radha Swami</strong>
-            <span>FRESHLY MADE, MADE WITH CARE</span>
+            <strong>Radha Swami Sweets</strong>
+            <span>MAKING MOMENTS • BAKERY | RESTAURANT | DAIRY | SNACKS</span>
           </div>
         </div>
         <span className="sw-gate-secure-label">SECURE CUSTOMER ACCESS</span>
@@ -485,7 +485,7 @@ export function CustomerLoginPage({ onSuccess }) {
       <div className="sw-gate-center">
         <div className="sw-gate-split-card">
           <aside className="sw-gate-showcase">
-            <div className="sw-gate-badge">✨ YOUR RADHA SWAMI ACCOUNT</div>
+            <div className="sw-gate-badge">✨ RADHA SWAMI SWEETS • MAKING MOMENTS</div>
             <h1>Your account,<br />beautifully simple.</h1>
             <p>One sign-in brings your favorites, orders, and delivery updates together.</p>
             <div className="sw-gate-perks">

@@ -22,7 +22,7 @@ const db = {
   },
   'ORD-10029': {
     orderNumber: 'ORD-10029', status: 'Pending', createdAt: ago(10), subtotal: 800, discountAmount: 0, deliveryCharge: 45, totalAmount: 845,
-    paymentMethod: 'UPI', paymentStatus: 'Paid',
+    paymentMethod: 'UPI', paymentStatus: 'Paid', deliveryOtp: '4821',
     user: { name: 'Aman P', phone: '9876543210', email: 'aman@example.com' },
     items: [{ name: 'Kaju Katli', variantLabel: '500g', quantity: 1, lineTotal: 800 }],
     deliveryAddress: { street: '12 Station Rd', city: 'Rewa', pincode: '486001' }
@@ -134,12 +134,18 @@ const say = (sid, message, user) => agent.handle({ sessionId: sid, message, user
   r = await say('w2', 'wrong item ORD-10030', lal);
   assert.match(r.reply, /still "Preparing"/);
 
-  // support attaches the order and prefills contact
-  r = await say('w2', 'Talk to support', lal);
+  // support returns contact details directly with welcoming message
+  r = await say('w2', 'Contact support', lal);
+  assert.match(r.reply, /9755310549/);
+  assert.match(r.reply, /9630093056/);
+  assert.match(r.reply, /@radhaswamisweetsrewa/);
+
+  // About my order combines tracking status, details, and PIN
+  r = await say('w2', 'About my order ORD-10030', lal);
   assert.match(r.reply, /ORD-10030/);
-  r = await say('w2', 'Please call me about this', lal);
-  assert.match(r.reply, /EQ-/);
-  assert.strictEqual(store.listEnquiries('open').find((e) => e.category === 'support').orderNumber, 'ORD-10030');
+  assert.match(r.reply, /Preparing/);
+  r = await say('w3', 'About my order ORD-10029', { email: 'aman@example.com' });
+  assert.match(r.reply, /Delivery PIN: 4821/);
 
   // A verified chat session is reset when another account uses the same browser session.
   r = await say('shared-session-id', 'order details ORD-10029', { email: 'aman@example.com' });

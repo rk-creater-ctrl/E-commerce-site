@@ -11,15 +11,27 @@ const PRESET_IMAGES = [
   { label: 'Kesar Jalebi', url: '/uploads/images/kesar-jalebi.jpg' },
   { label: 'Kesar Peda', url: '/uploads/images/kesar-peda.jpg' },
   { label: 'Bikaneri Bhujia', url: '/uploads/images/bikaneri-bhujia.jpg' },
-  { label: 'Gift Box', url: '/uploads/images/festive-gift-box.jpg' }
+  { label: 'Gift Hamper', url: '/uploads/images/festive-gift-box.jpg' },
+  { label: 'Chocolate Cake', url: '/uploads/images/cakes.jpg' },
+  { label: 'Dry Fruits', url: '/uploads/images/dry-fruits.jpg' },
+  { label: 'Bakery Cookies', url: '/uploads/images/cookies.jpg' },
+  { label: 'Fresh Breads', url: '/uploads/images/breads.jpg' },
+  { label: 'Tea Rusks', url: '/uploads/images/rusks.jpg' },
+  { label: 'Matka Kulfi', url: '/uploads/images/kulfi.jpg' },
+  { label: 'Ice Cream', url: '/uploads/images/ice-cream.jpg' }
 ];
 
 const CATEGORIES = [
   'Sweets',
-  'Hot Snacks',
-  'Bengali & Dairy Sweets',
-  'Namkeen & Savory',
-  'Festive Gift Boxes'
+  'Cakes',
+  'Dry Fruits',
+  'Gift Hampers',
+  'Namkeen',
+  'Cookies',
+  'Breads',
+  'Rusks',
+  'Kulfi',
+  'Ice Cream'
 ];
 
 const PRICE_KEYS = [

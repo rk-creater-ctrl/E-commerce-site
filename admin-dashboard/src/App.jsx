@@ -134,8 +134,12 @@ export default function App() {
   const [reviews, setReviews] = useState([]);
   const [customers, setCustomers] = useState([]);
   const [deliveryConfig, setDeliveryConfig] = useState({
-    shopName: 'Radha Swami',
-    shopAddress: 'Station Road, Civil Lines, Main Market',
+    shopName: 'Radha Swami Sweets',
+    shopTagline: 'Making Moments',
+    shopCategory: 'Bakery | Restaurant | Dairy | Snacks',
+    shopAddress: 'Shop No. 10–11, Tansen Complex, Sirmour Chowk, Rewa, Madhya Pradesh, India',
+    contactPhones: ['9755310549', '9630093056'],
+    instagramHandle: '@radhaswamisweetsrewa',
     isStoreOpen: true,
     cashOnDeliveryEnabled: true,
     baseDistanceKm: 2,
@@ -908,10 +912,10 @@ export default function App() {
       {/* CRISP WHITE & ORANGE SIDEBAR */}
       <aside className="admin-sidebar">
         <div className="sidebar-brand">
-          <img className="brand-circle-img" src="/radha-swami-logo.jpg" alt="" />
+          <img className="brand-circle-img" src="/radha-swami-logo.jpg" alt="Radha Swami Sweets" />
           <div>
-            <h2>Radha Swami</h2>
-            <span>PARTNER ADMIN CONSOLE</span>
+            <h2>Radha Swami Sweets</h2>
+            <span>MAKING MOMENTS • ADMIN</span>
           </div>
         </div>
 
@@ -1759,7 +1763,7 @@ export default function App() {
 
                     {rev.adminReply ? (
                       <div className="admin-reply-box">
-                        <strong>Radha Swami Owner Reply:</strong> {rev.adminReply}
+                        <strong>Radha Swami Sweets Owner Reply:</strong> {rev.adminReply}
                       </div>
                     ) : (
                       <div className="reply-input-row">
@@ -2020,8 +2024,11 @@ export default function App() {
             <div className="invoice-head thermal-head">
               <div>
                 <span className="inv-tag">KITCHEN KOT / BILL</span>
-                <h3>Radha Swami</h3>
+                <h3>{deliveryConfig?.shopName || 'Radha Swami Sweets'}</h3>
                 <p>#{invoiceOrder.orderNumber} • {new Date(invoiceOrder.createdAt).toLocaleString()}</p>
+                <small style={{ color: '#64748b', display: 'block', marginTop: 2 }}>
+                  Shop No. 10–11, Tansen Complex, Sirmour Chowk, Rewa • 9755310549, 9630093056
+                </small>
               </div>
               <button className="icon-btn" onClick={() => setInvoiceOrder(null)}><X size={18} /></button>
             </div>
@@ -2080,8 +2087,8 @@ export default function App() {
               <div className="thermal-divider" />
 
               <div className="thermal-note">
-                <strong>Thank you for ordering with Radha Swami</strong>
-                <span>Order status: {invoiceOrder.status}</span>
+                <strong>Thank you for ordering with Radha Swami Sweets</strong>
+                <span>Making Moments • Status: {invoiceOrder.status}</span>
               </div>
             </div>
 

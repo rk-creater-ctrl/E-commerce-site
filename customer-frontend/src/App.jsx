@@ -42,11 +42,16 @@ import UserProfileModal from './components/UserProfileModal';
 
 const MIND_CATEGORIES = [
   { id: 'All', label: 'All Menu', img: '/uploads/images/kaju-katli.jpg' },
-  { id: 'Sweets', label: 'Pure Ghee Sweets', img: '/uploads/images/motichoor-ladoo.jpg' },
-  { id: 'Hot Snacks', label: 'Hot Samosa & Chaat', img: '/uploads/images/punjabi-samosa.jpg' },
-  { id: 'Bengali & Dairy Sweets', label: 'Rasmalai & Jamun', img: '/uploads/images/rasmalai.jpg' },
-  { id: 'Namkeen & Savory', label: 'Crispy Namkeen', img: '/uploads/images/bikaneri-bhujia.jpg' },
-  { id: 'Festive Gift Boxes', label: 'Gift Boxes', img: '/uploads/images/festive-gift-box.jpg' }
+  { id: 'Sweets', label: 'Sweets', img: '/uploads/images/motichoor-ladoo.jpg' },
+  { id: 'Cakes', label: 'Cakes', img: '/uploads/images/cakes.jpg' },
+  { id: 'Dry Fruits', label: 'Dry Fruits', img: '/uploads/images/dry-fruits.jpg' },
+  { id: 'Gift Hampers', label: 'Gift Hampers', img: '/uploads/images/festive-gift-box.jpg' },
+  { id: 'Namkeen', label: 'Namkeen', img: '/uploads/images/bikaneri-bhujia.jpg' },
+  { id: 'Cookies', label: 'Cookies', img: '/uploads/images/cookies.jpg' },
+  { id: 'Breads', label: 'Breads', img: '/uploads/images/breads.jpg' },
+  { id: 'Rusks', label: 'Rusks', img: '/uploads/images/rusks.jpg' },
+  { id: 'Kulfi', label: 'Kulfi', img: '/uploads/images/kulfi.jpg' },
+  { id: 'Ice Cream', label: 'Ice Cream', img: '/uploads/images/ice-cream.jpg' }
 ];
 const TRACKING_ACCESS_KEY = 'shree_active_order_tracking';
 
@@ -334,7 +339,7 @@ export default function App() {
       return 0;
     });
 
-  const isSweetsCategory = ['Sweets', 'Bengali & Dairy Sweets'].includes(selectedCategory);
+  const isSweetsCategory = ['Sweets', 'Gift Hampers'].includes(selectedCategory);
   const cartCount = cart.reduce((s, i) => s + i.quantity, 0);
   const cartTotal = cart.reduce((s, i) => s + i.unitPrice * i.quantity, 0);
 
@@ -383,9 +388,13 @@ export default function App() {
       {/* VIBRANT ORANGE TOP OFFER RIBBON */}
       <div className="sw-top-promo-ribbon">
         <div className="sw-container sw-ribbon-inner">
-          <span>✨ 100% Pure Desi Ghee Mithai &amp; Hot Snacks • Freshly Prepared Every Morning</span>
           <span>
-            🚚 Free Delivery above ₹{storeInfo?.freeDeliveryMinOrder ?? 999} • Use code <strong>FIRST50</strong> or <strong>FESTIVE20</strong>
+            ✨ {storeInfo?.shopName || 'Radha Swami Sweets'} •{' '}
+            {storeInfo?.shopCategory || 'Bakery | Restaurant | Dairy | Snacks'} •{' '}
+            {storeInfo?.shopTagline || 'Making Moments'}
+          </span>
+          <span>
+            📞 {(storeInfo?.contactPhones || ['9755310549', '9630093056']).join(' / ')} • Free Delivery above ₹{storeInfo?.freeDeliveryMinOrder ?? 999}
           </span>
         </div>
       </div>
@@ -395,8 +404,11 @@ export default function App() {
         <div className="sw-nav-inner">
           <div className="sw-nav-left">
             <div className="sw-brand" onClick={() => setView('menu')}>
-              <img className="sw-brand-logo" src="/radha-swami-logo.jpg" alt="" />
-              <span className="sw-brand-name">{storeInfo?.shopName || 'Radha Swami'}</span>
+              <img className="sw-brand-logo" src="/radha-swami-logo.jpg" alt="Radha Swami Sweets" />
+              <div className="sw-brand-text">
+                <span className="sw-brand-name">{storeInfo?.shopName || 'Radha Swami Sweets'}</span>
+                <small className="sw-brand-tagline">{storeInfo?.shopTagline || 'Making Moments'}</small>
+              </div>
             </div>
 
             {/* SWIGGY AUTO-DETECT & SAVED ADDRESS PILL */}
@@ -510,9 +522,11 @@ export default function App() {
           <div className="sw-mobile-store-card">
             <div className="sw-mobile-store-title-row">
               <div>
-                <span className="sw-mobile-store-kicker">PURE VEG · FRESHLY PREPARED</span>
-                <h1>{storeInfo?.shopName || 'Radha Swami'}</h1>
-                <p>Artisanal sweets, snacks &amp; daily favourites</p>
+                <span className="sw-mobile-store-kicker">
+                  {(storeInfo?.shopCategory || 'Bakery | Restaurant | Dairy | Snacks').toUpperCase()}
+                </span>
+                <h1>{storeInfo?.shopName || 'Radha Swami Sweets'}</h1>
+                <p>{storeInfo?.shopTagline || 'Making Moments'} • Pure Veg &amp; Freshly Made</p>
               </div>
               <span className="sw-mobile-pure-veg">100% Veg</span>
             </div>
@@ -520,7 +534,11 @@ export default function App() {
             <div className="sw-mobile-store-meta">
               <div>
                 <MapPin size={16} />
-                <span><strong>Outlet</strong>{storeInfo?.shopAddress || 'Station Road, Civil Lines, Main Market'}</span>
+                <span>
+                  <strong>Outlet</strong>
+                  {storeInfo?.shopAddress ||
+                    'Shop No. 10–11, Tansen Complex, Sirmour Chowk, Rewa, Madhya Pradesh, India'}
+                </span>
               </div>
               <button type="button" onClick={() => setAddressModalOpen(true)}>
                 <Clock size={16} />
@@ -584,13 +602,13 @@ export default function App() {
                     <Zap size={13} />{' '}
                     {selectedAddress
                       ? `20-Min Express Delivery to ${selectedAddress.label} (${selectedAddress.street})`
-                      : 'Express 20-Min Delivery • Live GPS Tracking'}
+                      : `${storeInfo?.shopTagline || 'Making Moments'} • ${storeInfo?.shopCategory || 'Bakery | Restaurant | Dairy | Snacks'}`}
                   </span>
                   <h1>
-                    Artisanal Pure Ghee Mithai &amp; Hot Snacks, Delivered Fresh.
+                    Fresh Mithai, Eggless Cakes, Dry Fruits &amp; Dairy Delights.
                   </h1>
                   <p>
-                    Order single <strong>Pieces (₹18/Pc)</strong>, <strong>Half / Full Plates</strong>, or <strong>250g – 1kg Gift Boxes</strong> with auto GPS address detection &amp; instant online or doorstep checkout.
+                    Order handcrafted <strong>Sweets, Cakes, Dry Fruits, Gift Hampers, Namkeen, Cookies, Breads, Rusks, Kulfi &amp; Ice Cream</strong> freshly made at <strong>Tansen Complex, Sirmour Chowk, Rewa</strong>.
                   </p>
 
                   <div className="sw-hero-actions">
@@ -727,7 +745,7 @@ export default function App() {
                 <Search size={18} color="#FF5200" />
                 <input
                   type="text"
-                  placeholder="Search sweets and snacks..."
+                  placeholder="Search sweets, cakes, dry fruits, cookies, kulfi..."
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                 />
@@ -797,7 +815,7 @@ export default function App() {
                       <p>“{r.comment}”</p>
                       {r.adminReply && (
                         <div className="sw-owner-reply">
-                          <strong>Radha Swami:</strong> {r.adminReply}
+                          <strong>Radha Swami Sweets:</strong> {r.adminReply}
                         </div>
                       )}
                     </div>
@@ -894,11 +912,42 @@ export default function App() {
 
       <footer className="sw-footer">
         <div className="sw-container sw-footer-inner">
-          <div>
-            <h3><img className="sw-footer-logo" src="/radha-swami-logo.jpg" alt="" />{storeInfo?.shopName || 'Radha Swami'}</h3>
-            <p>{storeInfo?.shopAddress || 'Station Road, Civil Lines, Main Market'} • Pure Veg</p>
+          <div className="sw-footer-brand-col">
+            <h3>
+              <img className="sw-footer-logo" src="/radha-swami-logo.jpg" alt="Radha Swami Sweets" />
+              <span>
+                {storeInfo?.shopName || 'Radha Swami Sweets'}{' '}
+                <em className="sw-footer-tagline">— {storeInfo?.shopTagline || 'Making Moments'}</em>
+              </span>
+            </h3>
+            <p className="sw-footer-cat">
+              {storeInfo?.shopCategory || 'Bakery | Restaurant | Dairy | Snacks'}
+            </p>
+            <p className="sw-footer-addr">
+              📍{' '}
+              {storeInfo?.shopAddress ||
+                'Shop No. 10–11, Tansen Complex, Sirmour Chowk, Rewa, Madhya Pradesh, India'}
+            </p>
           </div>
-          <span>© 2026 Radha Swami • Instant Live Sync Enabled</span>
+          <div className="sw-footer-contact-col">
+            <div className="sw-footer-links">
+              {(storeInfo?.contactPhones || ['9755310549', '9630093056']).map((phone) => (
+                <a key={phone} href={`tel:+91${phone}`}>
+                  📞 {phone}
+                </a>
+              ))}
+              <a
+                href={storeInfo?.instagramUrl || 'https://www.instagram.com/radhaswamisweetsrewa/'}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                📸 {storeInfo?.instagramHandle || '@radhaswamisweetsrewa'}
+              </a>
+            </div>
+            <span className="sw-footer-copy">
+              © {new Date().getFullYear()} {storeInfo?.shopName || 'Radha Swami Sweets'} • Making Moments
+            </span>
+          </div>
         </div>
       </footer>
 
@@ -968,7 +1017,7 @@ export default function App() {
           }}
         />
       )}
-      <ChatWidget open={helpChatOpen} onOpenChange={setHelpChatOpen} />
+      <ChatWidget open={helpChatOpen} onOpenChange={setHelpChatOpen} storeInfo={storeInfo} />
     </div>
   );
 }

@@ -4,10 +4,10 @@ import { X, Navigation, Home, Briefcase, MapPin, Check, Crosshair, Loader2 } fro
 export const DEFAULT_SAVED_ADDRESSES = [];
 
 const MAP_LANDMARKS = [
+  { name: 'Sirmour Chowk', x: 28, y: 68, lat: 24.5315, lng: 81.2942, area: 'Tansen Complex, Sirmour Chowk', pin: '486001' },
   { name: 'Civil Lines', x: 42, y: 38, lat: 24.5445, lng: 81.3095, area: 'Civil Lines, Main Market', pin: '486001' },
   { name: 'Nehru Nagar', x: 68, y: 32, lat: 24.5521, lng: 81.3188, area: 'Nehru Nagar, Sector B', pin: '486002' },
-  { name: 'University Rd', x: 78, y: 66, lat: 24.5612, lng: 81.3268, area: 'University Road, Anantpur', pin: '486003' },
-  { name: 'Sirmour Chowk', x: 28, y: 68, lat: 24.5315, lng: 81.2942, area: 'Sirmour Chowk, Indira Nagar', pin: '486001' }
+  { name: 'University Rd', x: 78, y: 66, lat: 24.5612, lng: 81.3268, area: 'University Road, Anantpur', pin: '486003' }
 ];
 
 export default function SwiggyAddressModal({
@@ -60,7 +60,7 @@ export default function SwiggyAddressModal({
 
     if (!navigator.geolocation) {
       setTimeout(() => {
-        applyDetectedAddress(24.5432, 81.3114, 'Civil Lines, Station Road', 'Rewa', '486001');
+        applyDetectedAddress(24.5315, 81.2942, 'Tansen Complex, Sirmour Chowk', 'Rewa', '486001');
       }, 700);
       return;
     }
@@ -90,7 +90,7 @@ export default function SwiggyAddressModal({
         // Graceful fallback when sandboxed iframe blocks browser geolocation prompt
         setDetectStatus('Auto-pinning nearest GPS tower...');
         setTimeout(() => {
-          applyDetectedAddress(24.5468, 81.3135, 'Civil Lines, Near Tagore Garden (GPS Auto)', 'Rewa', '486001');
+          applyDetectedAddress(24.5315, 81.2942, 'Sirmour Chowk, Tansen Complex (GPS Auto)', 'Rewa', '486001');
         }, 650);
       },
       { enableHighAccuracy: true, timeout: 4500 }
@@ -230,8 +230,8 @@ export default function SwiggyAddressModal({
               </svg>
 
               {/* Shop center marker */}
-              <div className="map-shop-marker" style={{ left: '50%', top: '52%' }} title="Radha Swami">
-                🏪 Shop
+              <div className="map-shop-marker" style={{ left: '50%', top: '52%' }} title="Radha Swami Sweets">
+                🏪 Radha Swami Sweets
               </div>
 
               {MAP_LANDMARKS.map((lm) => (

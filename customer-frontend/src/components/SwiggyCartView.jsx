@@ -411,8 +411,8 @@ export default function SwiggyCartView({
             <div className="sw-rest-mini">
               <img src={cart[0]?.image || '/uploads/images/kaju-katli.jpg'} alt="Shop" />
               <div>
-                <h4>Radha Swami</h4>
-                <span>Civil Lines • {deliveryQuote.distanceKm} km away</span>
+                <h4>Radha Swami Sweets</h4>
+                <span>Sirmour Chowk, Rewa • {deliveryQuote.distanceKm} km away</span>
               </div>
             </div>
 

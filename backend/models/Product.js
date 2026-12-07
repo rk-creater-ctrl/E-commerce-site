@@ -1,12 +1,25 @@
 const mongoose = require('mongoose');
 
+const PRODUCT_CATEGORIES = [
+  'Sweets',
+  'Cakes',
+  'Dry Fruits',
+  'Gift Hampers',
+  'Namkeen',
+  'Cookies',
+  'Breads',
+  'Rusks',
+  'Kulfi',
+  'Ice Cream'
+];
+
 const productSchema = new mongoose.Schema(
   {
     name: { type: String, required: true, trim: true },
     category: {
       type: String,
       required: true,
-      enum: ['Sweets', 'Hot Snacks', 'Namkeen & Savory', 'Bengali & Dairy Sweets', 'Festive Gift Boxes']
+      enum: PRODUCT_CATEGORIES
     },
     description: { type: String, required: true },
     image: { type: String, required: true },

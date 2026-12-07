@@ -5,11 +5,23 @@ const CANCELLABLE = ['Pending', 'Accepted'];
 const SESSION_TTL_MS = 30 * 60 * 1000;
 const STAGES = ['Placed', 'Accepted', 'Preparing', 'Out for Delivery', 'Delivered'];
 
-const MAIN = ['Track my order', 'Cancel an order', 'Issue with my order', 'Payment / refund', 'Talk to support'];
+const MAIN = ['About my order', 'Cancel an order', 'Contact support'];
 const ORDER_MENU = [
-  'Track my order', 'Order details', 'Cancel order', 'Missing / wrong item',
-  'Food quality', 'Late delivery', 'Payment / refund', 'Talk to support'
+  'Track my order', 'Order details', 'Cancel order', 'Contact support'
 ];
+
+const SUPPORT_CONTACT_TEXT = [
+  "We're always happy to help! Please connect with us directly through any of the support channels below for any concern, issue, or assistance:",
+  '',
+  '📞 Support Numbers:',
+  '• +91 9755310549',
+  '• +91 9630093056',
+  '',
+  '📸 Instagram: @radhaswamisweetsrewa',
+  '📍 Address: Shop No. 10–11, Tansen Complex, Sirmour Chowk, Rewa, Madhya Pradesh, India',
+  '',
+  'Radha Swami Sweets • Making Moments'
+].join('\n');
 
 const inr = (n) => `₹${Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
 const digitsOf = (s) => String(s || '').replace(/\D/g, '');
@@ -30,15 +42,16 @@ function detectIntent(text) {
   const t = text.toLowerCase();
   if (/(another|different|other|change) order/.test(t)) return 'switch';
   if (/cancel/.test(t)) return 'cancel';
+  if (/(contact support|talk to support|support|human|agent|executive|representative|complain|talk to|speak to|call me|concern|problem)/.test(t)) return 'support';
   if (/(refund|payment|paid|charged|money back|deducted)/.test(t)) return 'refund';
   if (/(missing|wrong|incorrect|different item|not received|short)/.test(t)) return 'item';
   if (/(cold|stale|taste|quality|spoil|spoilt|bad food|raw|burnt|hair|smell)/.test(t)) return 'quality';
   if (/(\blate\b|delay|taking (so )?long|how long)/.test(t)) return 'late';
+  if (/about (?:my )?order/.test(t)) return 'about';
   if (/(track|where|status|\beta\b)/.test(t)) return 'track';
   if (/(detail|summary|person|customer|address|my order|info)/.test(t)) return 'details';
-  if (/(support|human|agent|executive|representative|complain|talk to|speak to|call me)/.test(t)) return 'support';
-  if (/(enquir|inquir|bulk|catering|feedback|contact|question)/.test(t)) return 'enquiry';
-  if (/(issue|problem|help)/.test(t)) return 'help';
+  if (/(enquir|inquir|bulk|catering|feedback|question)/.test(t)) return 'enquiry';
+  if (/^(help|issue)$/i.test(t.trim()) || /\bhelp\b/.test(t)) return 'support';
   if (/^(hi|hello|hey|namaste|namaskar|hii+)\b/.test(t)) return 'greeting';
   return null;
 }
@@ -93,7 +106,11 @@ function createChatAgent({ orders, store, notifyAdmin = () => {} }) {
       `Subtotal ${inr(order.subtotal)}` +
         (order.discountAmount ? ` | Discount −${inr(order.discountAmount)}` : '') +
         ` | Delivery ${inr(order.deliveryCharge)} | Total ${inr(order.totalAmount)}`,
-      `Payment: ${order.paymentMethod} (${order.paymentStatus})`, '',
+      `Payment: ${order.paymentMethod} (${order.paymentStatus})`,
+      ...(order.deliveryOtp && order.status !== 'Cancelled' && order.status !== 'Delivered'
+        ? [`Delivery PIN: ${order.deliveryOtp} (share only with delivery partner)`]
+        : []),
+      '',
       'Order contact details',
       `Name: ${order.user?.name || '-'}`,
       `Phone: ${order.user?.phone || '-'}`,
@@ -126,6 +143,16 @@ function createChatAgent({ orders, store, notifyAdmin = () => {} }) {
     const cancelled = o.status === 'Cancelled';
 
     switch (s.intent) {
+      case 'about': {
+        const m = minutesToEta(o);
+        const statusSummary = cancelled
+          ? 'This order has been cancelled.'
+          : delivered
+            ? `${stageLine(o.status)}\nDelivered. Enjoy your order from Radha Swami Sweets!`
+            : `${stageLine(o.status)}\n${m > 0 ? `Estimated arrival in about ${m} min.` : `Running about ${-m} min past estimate.`}`;
+        return whenDone(s, `${statusSummary}\n\n${details(o)}`);
+      }
+
       case 'details':
         return whenDone(s, details(o));
 
@@ -149,7 +176,7 @@ function createChatAgent({ orders, store, notifyAdmin = () => {} }) {
         }
         if (!CANCELLABLE.includes(o.status)) {
           clearFlow(s);
-          return out(`Order ${o.orderNumber} is already "${o.status}", so I can't send a cancellation request for it. I can connect you with the team instead.`, ['Talk to support', 'Track my order']);
+          return out(`Order ${o.orderNumber} is already "${o.status}", so I can't send a cancellation request for it. Please connect with our support team below for assistance.`, ['Contact support', 'Track my order']);
         }
         s.step = 'cancel_reason';
         return out(`Why would you like to cancel order ${o.orderNumber}? (a short reason is fine)`);
@@ -194,9 +221,8 @@ function createChatAgent({ orders, store, notifyAdmin = () => {} }) {
       }
 
       case 'support': {
-        s.enquiry = { name: o.user?.name || '', phone: digitsOf(o.user?.phone).slice(-10), category: 'support', orderNumber: o.orderNumber };
-        s.step = 'enq_message';
-        return out(`I'll connect you with our team about order ${o.orderNumber}. Please describe what you need help with.`);
+        clearFlow(s);
+        return out(SUPPORT_CONTACT_TEXT, ORDER_MENU);
       }
 
       default: // 'help' / 'switch'
@@ -253,7 +279,10 @@ function createChatAgent({ orders, store, notifyAdmin = () => {} }) {
   async function route(s, intent, text, user) {
     if (intent === 'enquiry') return startEnquiry(s, user);
     if (intent === 'greeting') return menu('Hello! ');
-    if (intent === 'support' && !s.order) return startEnquiry(s, user, 'support');
+    if (intent === 'support') {
+      clearFlow(s);
+      return out(SUPPORT_CONTACT_TEXT, s.order && s.verified ? ORDER_MENU : MAIN);
+    }
     if (intent === 'switch') { s.order = null; s.verified = false; }
     clearFlow(s);
     s.intent = intent;
@@ -272,7 +301,7 @@ function createChatAgent({ orders, store, notifyAdmin = () => {} }) {
         s.step = 'order_number';
         return out(
           `${hi}Which order do you need help with?\n${recent.map((o) => `• ${o.orderNumber} — ${o.status} — ${inr(o.totalAmount)}`).join('\n')}`,
-          [...recent.map((o) => o.orderNumber), 'Talk to support']
+          [...recent.map((o) => o.orderNumber), 'Contact support']
         );
       }
     }
@@ -283,7 +312,7 @@ function createChatAgent({ orders, store, notifyAdmin = () => {} }) {
     const s = session(sessionId, user);
     const text = String(message || '').trim().slice(0, 1000);
 
-    if (s.locked) return out('Too many wrong verification attempts. Please try again later or send an enquiry from the contact page.');
+    if (s.locked) return out('Too many wrong verification attempts. Please connect with us on +91 9755310549 or +91 9630093056 for assistance.');
     if (!text) return menu('Hello! ');
     if (/^(start over|restart)$/i.test(text)) { resetAll(s); return menu(); }
     if (/^(menu|exit|stop|main menu)$/i.test(text)) { clearFlow(s); return menu(); }
