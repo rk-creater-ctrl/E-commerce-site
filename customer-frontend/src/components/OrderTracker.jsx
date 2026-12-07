@@ -23,15 +23,24 @@ export default function OrderTracker({ user, activeOrder, myOrders, onSelectOrde
     if (activeOrder) {
       setTracked(activeOrder);
       setLookupInput(activeOrder.orderNumber);
+    } else if (!tracked && Array.isArray(myOrders) && myOrders.length > 0) {
+      setTracked(myOrders[0]);
+      setLookupInput(myOrders[0].orderNumber);
     }
-  }, [activeOrder]);
+  }, [activeOrder, myOrders, tracked]);
 
   useEffect(() => {
     if (!tracked) return;
-    const latestOrder = myOrders?.find((order) => String(order._id) === String(tracked._id));
+    const latestOrder = myOrders?.find(
+      (order) =>
+        String(order._id) === String(tracked._id) ||
+        order.orderNumber === tracked.orderNumber
+    );
     if (
       latestOrder &&
       (latestOrder.status !== tracked.status ||
+        latestOrder.deliveryOtp !== tracked.deliveryOtp ||
+        latestOrder.deliveryOtpVerified !== tracked.deliveryOtpVerified ||
         latestOrder.deliveryAgentPhone !== tracked.deliveryAgentPhone ||
         (latestOrder.statusHistory?.length || 0) !== (tracked.statusHistory?.length || 0))
     ) {
@@ -46,7 +55,7 @@ export default function OrderTracker({ user, activeOrder, myOrders, onSelectOrde
   useEffect(() => {
     const orderNumber = tracked?.orderNumber;
     const trackingToken = tracked?.customerTrackingToken;
-    if (!orderNumber || !trackingToken) return undefined;
+    if (!orderNumber || (!trackingToken && !user)) return undefined;
 
     let active = true;
     let checking = false;
@@ -56,7 +65,7 @@ export default function OrderTracker({ user, activeOrder, myOrders, onSelectOrde
       try {
         const res = await apiRequest(
           `/api/orders/track/${encodeURIComponent(orderNumber)}`,
-          { headers: { 'X-Order-Tracking-Token': trackingToken } }
+          trackingToken ? { headers: { 'X-Order-Tracking-Token': trackingToken } } : {}
         );
         if (!active) return;
         setError('');
@@ -64,13 +73,16 @@ export default function OrderTracker({ user, activeOrder, myOrders, onSelectOrde
           if (!current || current.orderNumber !== orderNumber) return current;
           if (
             current.status === res.order.status &&
+            current.deliveryOtp === res.order.deliveryOtp &&
             current.deliveryAgentPhone === res.order.deliveryAgentPhone &&
             current.deliveryOtpVerified === res.order.deliveryOtpVerified &&
             (current.statusHistory?.length || 0) === (res.order.statusHistory?.length || 0)
           ) {
             return current;
           }
-          return { ...res.order, customerTrackingToken: trackingToken };
+          return trackingToken
+            ? { ...res.order, customerTrackingToken: trackingToken }
+            : res.order;
         });
       } catch (err) {
         if (active) setError(err.message);
@@ -85,7 +97,7 @@ export default function OrderTracker({ user, activeOrder, myOrders, onSelectOrde
       active = false;
       clearInterval(timer);
     };
-  }, [tracked?.orderNumber, tracked?.customerTrackingToken]);
+  }, [tracked?.orderNumber, tracked?.customerTrackingToken, user]);
 
   const handleLookup = async (e) => {
     e?.preventDefault();
@@ -276,22 +288,35 @@ export default function OrderTracker({ user, activeOrder, myOrders, onSelectOrde
                 )}
               </div>
 
-              {tracked.deliveryOtp && tracked.status !== 'Cancelled' && (
+              {tracked.status === 'Pending' && (
+                <div className="sw-delivery-otp-card pending">
+                  <div>
+                    <span className="sw-otp-kicker">
+                      <Clock size={14} /> AWAITING STORE ACCEPTANCE
+                    </span>
+                    <p>
+                      Your 4-digit Delivery OTP will appear right here as soon as Radha Swami Sweets accepts your order.
+                    </p>
+                  </div>
+                </div>
+              )}
+
+              {tracked.deliveryOtp && tracked.status !== 'Pending' && tracked.status !== 'Cancelled' && (
                 <div className={`sw-delivery-otp-card ${tracked.status === 'Delivered' ? 'verified' : ''}`}>
                   <div>
                     <span className="sw-otp-kicker">
                       <ShieldCheck size={14} />
                       {tracked.status === 'Delivered'
-                        ? 'DELIVERY PIN VERIFIED'
-                        : 'DELIVERY VERIFICATION PIN'}
+                        ? 'DELIVERY OTP VERIFIED'
+                        : 'DELIVERY OTP (SHARE AT DOORSTEP)'}
                     </span>
                     <p>
                       {tracked.status === 'Delivered'
-                        ? 'Handover confirmed with your delivery PIN.'
-                        : 'Share this 4-digit PIN with your delivery partner when your order arrives.'}
+                        ? 'Handover confirmed with your delivery OTP.'
+                        : 'Share this 4-digit OTP with your delivery partner when your order arrives.'}
                     </p>
                   </div>
-                  <div className="sw-otp-digits" aria-label={`Delivery PIN ${tracked.deliveryOtp}`}>
+                  <div className="sw-otp-digits" aria-label={`Delivery OTP ${tracked.deliveryOtp}`}>
                     {String(tracked.deliveryOtp).split('').map((digit, idx) => (
                       <span key={idx}>{digit}</span>
                     ))}

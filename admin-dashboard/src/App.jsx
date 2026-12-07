@@ -183,6 +183,7 @@ export default function App() {
   const [deliveryOtpDrafts, setDeliveryOtpDrafts] = useState({});
   const [savingDeliveryAgentId, setSavingDeliveryAgentId] = useState('');
   const [orderFilter, setOrderFilter] = useState('all');
+  const [storageMode, setStorageMode] = useState('');
 
   const showToast = useCallback((msg, type = 'info') => {
     setToast({ msg, type });
@@ -224,7 +225,8 @@ export default function App() {
         apiRequest('/api/reviews'),
         apiRequest('/api/delivery'),
         apiRequest('/api/analytics'),
-        apiRequest('/api/auth/customers')
+        apiRequest('/api/auth/customers'),
+        apiRequest('/api/health')
       ]);
 
       if (results[0].status === 'fulfilled') setProducts(results[0].value.products || []);
@@ -245,6 +247,9 @@ export default function App() {
       }
       if (results[6].status === 'fulfilled') {
         setCustomers(results[6].value.customers || []);
+      }
+      if (results[7].status === 'fulfilled' && results[7].value?.storageMode) {
+        setStorageMode(results[7].value.storageMode);
       }
     } catch (err) {
       showToast(err.message, 'error');
@@ -385,13 +390,18 @@ export default function App() {
 
   const handleOrderStatus = async (orderId, status, deliveryOtp = '') => {
     try {
-      await apiRequest(`/api/orders/${orderId}/status`, {
+      const result = await apiRequest(`/api/orders/${orderId}/status`, {
         method: 'PATCH',
         body: JSON.stringify({
           status,
           ...(deliveryOtp ? { deliveryOtp } : {})
         })
       });
+      if (result?.order) {
+        setOrders((current) =>
+          current.map((entry) => (entry._id === orderId ? result.order : entry))
+        );
+      }
       if (status === 'Delivered') {
         setDeliveryOtpDrafts((current) => {
           const next = { ...current };
@@ -401,8 +411,12 @@ export default function App() {
       }
       showToast(
         status === 'Delivered' && deliveryOtp
-          ? 'Delivery PIN verified — Order marked Delivered!'
-          : `Order marked "${status}" — Customer tracker updated live!`
+          ? 'Delivery OTP verified — Order marked Delivered!'
+          : status === 'Accepted'
+            ? 'Order Accepted! Customer now sees their 4-digit Delivery OTP.'
+            : status === 'Out for Delivery'
+              ? 'Order Dispatched! Out for Delivery with OTP verification.'
+              : `Order marked "${status}" — Customer tracker updated live!`
       );
       loadAllData();
     } catch (err) {
@@ -727,11 +741,33 @@ export default function App() {
             )}
           </div>
 
+          <div className="order-stage-strip" aria-label="Order stage progress">
+            {[
+              { key: 'Pending', label: 'Placed' },
+              { key: 'Accepted', label: 'Accepted' },
+              { key: 'Preparing', label: 'Preparing' },
+              { key: 'Out for Delivery', label: 'Dispatched' },
+              { key: 'Delivered', label: 'Delivered' }
+            ].map((stage, idx, arr) => {
+              const curIdx = arr.findIndex((s) => s.key === order.status);
+              const done = order.status !== 'Cancelled' && curIdx >= idx;
+              const current = order.status === stage.key;
+              return (
+                <span
+                  key={stage.key}
+                  className={`stage-pill ${done ? 'done' : ''} ${current ? 'current' : ''}`}
+                >
+                  {stage.label}
+                </span>
+              );
+            })}
+          </div>
+
           <div className="order-actions">
             {order.status === 'Pending' && (
               <>
                 <button className="act-btn accept" onClick={() => handleOrderStatus(order._id, 'Accepted')}>
-                  <Check size={14} /> Accept
+                  <Check size={14} /> Accept Order
                 </button>
                 <button className="act-btn prepare" onClick={() => handleOrderStatus(order._id, 'Preparing')}>
                   <ChefHat size={14} /> Prepare
@@ -746,14 +782,35 @@ export default function App() {
               </>
             )}
             {order.status === 'Accepted' && (
-              <button className="act-btn prepare" onClick={() => handleOrderStatus(order._id, 'Preparing')}>
-                <ChefHat size={14} /> Start Preparing
-              </button>
+              <>
+                <button className="act-btn prepare" onClick={() => handleOrderStatus(order._id, 'Preparing')}>
+                  <ChefHat size={14} /> Start Preparing
+                </button>
+                <button className="act-btn dispatch" onClick={() => handleOrderStatus(order._id, 'Out for Delivery')}>
+                  <Truck size={14} /> Dispatch
+                </button>
+                <button
+                  className="act-btn cancel-outline"
+                  onClick={() => handleOrderStatus(order._id, 'Cancelled')}
+                  title="Cancel Order"
+                >
+                  <XCircle size={14} />
+                </button>
+              </>
             )}
             {order.status === 'Preparing' && (
-              <button className="act-btn dispatch" onClick={() => handleOrderStatus(order._id, 'Out for Delivery')}>
-                <Truck size={14} /> Dispatch Rider
-              </button>
+              <>
+                <button className="act-btn dispatch" onClick={() => handleOrderStatus(order._id, 'Out for Delivery')}>
+                  <Truck size={14} /> Dispatch Rider
+                </button>
+                <button
+                  className="act-btn cancel-outline"
+                  onClick={() => handleOrderStatus(order._id, 'Cancelled')}
+                  title="Cancel Order"
+                >
+                  <XCircle size={14} />
+                </button>
+              </>
             )}
             {order.status === 'Out for Delivery' && (
               order.hasDeliveryOtp ? (
@@ -762,8 +819,8 @@ export default function App() {
                     type="text"
                     inputMode="numeric"
                     maxLength={4}
-                    placeholder="4-digit PIN"
-                    aria-label={`Customer delivery PIN for order ${order.orderNumber}`}
+                    placeholder="4-digit OTP"
+                    aria-label={`Customer delivery OTP for order ${order.orderNumber}`}
                     value={deliveryOtpDrafts[order._id] || ''}
                     onChange={(event) => {
                       const digits = event.target.value.replace(/\D/g, '').slice(0, 4);
@@ -780,7 +837,7 @@ export default function App() {
                       handleOrderStatus(order._id, 'Delivered', deliveryOtpDrafts[order._id] || '')
                     }
                   >
-                    <CheckCircle2 size={14} /> Verify PIN &amp; Deliver
+                    <CheckCircle2 size={14} /> Verify OTP &amp; Deliver
                   </button>
                 </div>
               ) : (
@@ -789,9 +846,14 @@ export default function App() {
                 </button>
               )
             )}
+            {['Accepted', 'Preparing', 'Out for Delivery'].includes(order.status) && order.hasDeliveryOtp && (
+              <span className="otp-unlocked-note">
+                <ShieldCheck size={13} /> Customer OTP active
+              </span>
+            )}
             {order.status === 'Delivered' && order.deliveryOtpVerified && (
               <span className="otp-verified-tag">
-                <ShieldCheck size={13} /> PIN Verified
+                <ShieldCheck size={13} /> OTP Verified
               </span>
             )}
           </div>
@@ -1084,6 +1146,16 @@ export default function App() {
             </button>
           </div>
         </header>
+
+        {storageMode &&
+          storageMode !== 'mongodb' &&
+          typeof window !== 'undefined' &&
+          !['localhost', '127.0.0.1'].includes(window.location.hostname) && (
+            <div className="admin-db-warning" role="alert">
+              <strong>⚠️ Temporary Cloud Storage Mode ({storageMode}):</strong>{' '}
+              <code>MONGO_URI</code> is not connected on this server, so customer orders and history do not persist across serverless requests. Add your MongoDB Atlas <code>MONGO_URI</code> in Vercel → Project Settings → Environment Variables and redeploy.
+            </div>
+          )}
 
         {/* OVERVIEW TAB */}
         {activeTab === 'overview' && (

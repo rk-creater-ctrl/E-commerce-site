@@ -303,7 +303,7 @@ export default function App() {
         notify('🛵 Delivery charges updated by store!');
       } else if (event === 'reviews:updated') {
         fetchStoreData();
-      } else if (event === 'orders:updated' || event === 'order:cancelled') {
+      } else if (event === 'orders:created' || event === 'orders:updated' || event === 'order:cancelled') {
         fetchStoreData();
         if (activeTrackedOrder?.orderNumber) {
           const trackingToken = activeTrackedOrder.customerTrackingToken || '';
@@ -430,8 +430,12 @@ export default function App() {
           <div>
             <strong>Order confirmed!</strong>
             <p>
-              Order #{orderConfirmation.orderNumber} is being sent to the kitchen.
-              {orderConfirmation.deliveryOtp ? ` Delivery PIN: ${orderConfirmation.deliveryOtp}.` : ''}
+              Order #{orderConfirmation.orderNumber} placed!
+              {orderConfirmation.status === 'Pending'
+                ? ' Your 4-digit Delivery OTP unlocks once accepted by Radha Swami Sweets.'
+                : orderConfirmation.deliveryOtp
+                  ? ` Delivery OTP: ${orderConfirmation.deliveryOtp}.`
+                  : ''}
               {orderConfirmation.whatsappNotification?.status === 'sent'
                 ? ' WhatsApp confirmation sent.'
                 : orderConfirmation.whatsappNotification?.status === 'waiting_for_agent'
@@ -637,6 +641,10 @@ export default function App() {
             }}
             onBackToMenu={() => setView('menu')}
             onOrderPlaced={(newOrder) => {
+              setMyOrders((prev) => [
+                newOrder,
+                ...prev.filter((o) => o.orderNumber !== newOrder.orderNumber)
+              ]);
               setActiveTrackedOrder(newOrder);
               setView('track');
               setOrderConfirmation(newOrder);
@@ -1045,6 +1053,7 @@ export default function App() {
           user={user}
           myOrders={myOrders}
           onClose={() => setProfileModalOpen(false)}
+          onOrdersLoaded={(freshOrders) => setMyOrders(freshOrders)}
           onProfileUpdated={(updatedUser) => {
             setUser(updatedUser);
             if (updatedUser.savedAddress?.street && !selectedAddress) {

@@ -17,6 +17,7 @@ export default function UserProfileModal({
   myOrders = [],
   onClose,
   onProfileUpdated,
+  onOrdersLoaded,
   onTrackOrder,
   onLogout
 }) {
@@ -26,9 +27,39 @@ export default function UserProfileModal({
   const [landmark, setLandmark] = useState(user?.savedAddress?.landmark || '');
   const [city, setCity] = useState(user?.savedAddress?.city || 'Rewa');
   const [pincode, setPincode] = useState(user?.savedAddress?.pincode || '486001');
+  const [ordersList, setOrdersList] = useState(myOrders);
+  const [loadingOrders, setLoadingOrders] = useState(false);
+  const [ordersError, setOrdersError] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [savedMsg, setSavedMsg] = useState('');
+
+  useEffect(() => {
+    setOrdersList(myOrders);
+  }, [myOrders]);
+
+  useEffect(() => {
+    if (!user) return undefined;
+    let active = true;
+    setLoadingOrders(true);
+    setOrdersError('');
+    apiRequest('/api/orders')
+      .then((res) => {
+        if (!active) return;
+        const fresh = Array.isArray(res?.orders) ? res.orders : [];
+        setOrdersList(fresh);
+        onOrdersLoaded?.(fresh);
+      })
+      .catch((err) => {
+        if (active) setOrdersError(err.message || 'Could not load order history.');
+      })
+      .finally(() => {
+        if (active) setLoadingOrders(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [user?.id, user?._id]);
 
   useEffect(() => {
     setName(user?.name || '');
@@ -39,7 +70,7 @@ export default function UserProfileModal({
     setPincode(user?.savedAddress?.pincode || '486001');
   }, [user]);
 
-  const validOrders = myOrders.filter((o) => o.status !== 'Cancelled');
+  const validOrders = ordersList.filter((o) => o.status !== 'Cancelled');
   const totalSpent = validOrders.reduce((sum, o) => sum + Number(o.totalAmount || 0), 0);
 
   const handleSave = async (e) => {
@@ -94,7 +125,7 @@ export default function UserProfileModal({
         <div className="sw-profile-stats">
           <div className="sw-profile-stat-card">
             <span>Total Orders</span>
-            <strong>{myOrders.length}</strong>
+            <strong>{ordersList.length}</strong>
           </div>
           <div className="sw-profile-stat-card">
             <span>Total Spent</span>
@@ -195,31 +226,58 @@ export default function UserProfileModal({
         </form>
 
         <div className="sw-profile-orders">
-          <h4><Package size={15} /> Recent Orders ({myOrders.length})</h4>
-          {myOrders.length === 0 ? (
+          <h4><Package size={15} /> Order History ({ordersList.length})</h4>
+          {ordersError && <div className="sw-error-alert">{ordersError}</div>}
+          {loadingOrders && ordersList.length === 0 ? (
+            <p className="sw-profile-empty">Loading your order history…</p>
+          ) : ordersList.length === 0 ? (
             <p className="sw-profile-empty">You haven&apos;t placed any orders yet.</p>
           ) : (
             <div className="sw-profile-orders-list">
-              {myOrders.slice(0, 5).map((order) => (
-                <div className="sw-profile-order-row" key={order._id || order.orderNumber}>
-                  <div>
-                    <strong>#{order.orderNumber}</strong>
-                    <span className="sw-profile-order-meta">
-                      {order.status} • ₹{order.totalAmount} • {new Date(order.createdAt).toLocaleDateString()}
-                    </span>
+              {ordersList.map((order) => {
+                const isAcceptedOrActive = ['Accepted', 'Preparing', 'Out for Delivery'].includes(order.status);
+                const itemsPreview = (order.items || [])
+                  .map((it) => `${it.quantity}× ${it.name}`)
+                  .join(', ');
+                return (
+                  <div className="sw-profile-order-row" key={order._id || order.orderNumber}>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div className="sw-profile-order-top">
+                        <strong>#{order.orderNumber}</strong>
+                        <span className={`sw-profile-status-pill ${String(order.status || '').toLowerCase().replace(/\s+/g, '-')}`}>
+                          {order.status}
+                        </span>
+                      </div>
+                      {itemsPreview && <div className="sw-profile-items-line">{itemsPreview}</div>}
+                      <span className="sw-profile-order-meta">
+                        ₹{order.totalAmount} • {order.paymentMethod} ({order.paymentStatus}) •{' '}
+                        {new Date(order.createdAt).toLocaleString()}
+                      </span>
+                      {order.status === 'Pending' && order.deliveryOtp && (
+                        <div className="sw-profile-otp-wait">
+                          ⏳ Awaiting store acceptance — Delivery OTP unlocks once accepted
+                        </div>
+                      )}
+                      {isAcceptedOrActive && order.deliveryOtp && (
+                        <div className="sw-profile-otp-badge">
+                          🔐 Delivery OTP: <strong>{order.deliveryOtp}</strong>
+                          <small>Share at doorstep handover</small>
+                        </div>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      className="sw-outline-orange sm"
+                      onClick={() => {
+                        onTrackOrder?.(order);
+                        onClose();
+                      }}
+                    >
+                      Track <ArrowRight size={13} />
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    className="sw-outline-orange sm"
-                    onClick={() => {
-                      onTrackOrder?.(order);
-                      onClose();
-                    }}
-                  >
-                    Track <ArrowRight size={13} />
-                  </button>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>

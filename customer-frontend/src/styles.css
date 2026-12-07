@@ -360,24 +360,109 @@ body {
 
 .sw-profile-order-row {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 10px;
-  padding: 10px 12px;
+  padding: 11px 12px;
   border-radius: 12px;
   border: 1px solid #e2e8f0;
   background: #fff;
 }
 
+.sw-profile-order-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
 .sw-profile-order-row strong {
-  display: block;
+  display: inline-block;
   font-size: 13.5px;
   color: var(--sw-ink);
 }
 
-.sw-profile-order-meta {
+.sw-profile-status-pill {
+  font-size: 10.5px;
+  font-weight: 800;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #fff7ed;
+  color: #c2410c;
+  border: 1px solid #fed7aa;
+}
+
+.sw-profile-status-pill.accepted,
+.sw-profile-status-pill.preparing,
+.sw-profile-status-pill.out-for-delivery {
+  background: #eff6ff;
+  color: #1d4ed8;
+  border-color: #bfdbfe;
+}
+
+.sw-profile-status-pill.delivered {
+  background: #ecfdf5;
+  color: #15803d;
+  border-color: #86efac;
+}
+
+.sw-profile-status-pill.cancelled {
+  background: #fef2f2;
+  color: #dc2626;
+  border-color: #fecaca;
+}
+
+.sw-profile-items-line {
   font-size: 12px;
+  color: var(--sw-slate);
+  font-weight: 600;
+  margin-top: 3px;
+}
+
+.sw-profile-order-meta {
+  display: block;
+  font-size: 11.5px;
   color: var(--sw-muted);
+  margin-top: 2px;
+}
+
+.sw-profile-otp-wait {
+  margin-top: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #9a3412;
+  background: #fff7ed;
+  border: 1px dashed #fdba74;
+  padding: 4px 8px;
+  border-radius: 8px;
+  display: inline-block;
+}
+
+.sw-profile-otp-badge {
+  margin-top: 6px;
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #9a3412;
+  background: #fff7ed;
+  border: 1.5px solid #fb923c;
+  padding: 4px 10px;
+  border-radius: 8px;
+}
+
+.sw-profile-otp-badge strong {
+  font-size: 13px;
+  letter-spacing: 1.5px;
+  color: #c2410c;
+}
+
+.sw-profile-otp-badge small {
+  font-size: 10.5px;
+  color: #7c2d12;
+  font-weight: 600;
 }
 
 .sw-outline-orange.sm {
@@ -420,6 +505,16 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+}
+
+.sw-delivery-otp-card.pending {
+  border-style: dashed;
+  border-color: #cbd5e1;
+  background: #f8fafc;
+}
+
+.sw-delivery-otp-card.pending .sw-otp-kicker {
+  color: #475569;
 }
 
 .sw-delivery-otp-card.verified {

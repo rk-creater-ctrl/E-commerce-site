@@ -248,6 +248,27 @@ async function request(baseUrl, method, urlPath, body = null, headers = {}) {
     assert.strictEqual(adminOrder.deliveryOtp, undefined);
     assert.strictEqual(adminOrder.hasDeliveryOtp, true);
 
+    // Admin advances order through Accepted -> Preparing -> Out for Delivery
+    for (const stage of ['Accepted', 'Preparing', 'Out for Delivery']) {
+      const stageRes = await request(
+        baseUrl,
+        'PATCH',
+        `/api/orders/${orderId}/status`,
+        { status: stage },
+        { Authorization: `Bearer ${newPwdLogin.data.token}` }
+      );
+      assert.strictEqual(stageRes.status, 200);
+      assert.strictEqual(stageRes.data.order.status, stage);
+    }
+
+    // Phone-only user sees Accepted/Active order & Delivery OTP in account history
+    const acceptedPhoneOrders = await request(baseUrl, 'GET', '/api/orders', null, {
+      Authorization: `Bearer ${phoneLogin.data.token}`
+    });
+    assert.strictEqual(acceptedPhoneOrders.status, 200);
+    assert.strictEqual(acceptedPhoneOrders.data.orders[0].status, 'Out for Delivery');
+    assert.strictEqual(acceptedPhoneOrders.data.orders[0].deliveryOtp, customerPin);
+
     // Completing order without or with wrong delivery PIN is rejected
     const missingPinRes = await request(
       baseUrl,
