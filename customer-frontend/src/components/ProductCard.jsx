@@ -48,7 +48,7 @@ export default function ProductCard({
 
   const activeVariant = variants.find((v) => v.key === selectedKey) || variants[0];
   const existingInCart = cart.find(
-    (c) => c.productId === product._id && c.variant === activeVariant?.key
+    (c) => String(c.productId) === String(product._id) && c.variant === activeVariant?.key
   );
   const currentQty = existingInCart?.quantity || 0;
 

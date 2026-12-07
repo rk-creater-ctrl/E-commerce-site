@@ -162,14 +162,14 @@ body {
 
 .login-brand-mark {
   display: grid;
-  width: 78px;
-  height: 42px;
+  width: 44px;
+  height: 44px;
+  flex: 0 0 44px;
   place-items: center;
-  object-fit: contain;
-  border: 1px solid rgba(255, 255, 255, 0.24);
-  border-radius: 10px;
-  background: #0b0505;
-  padding: 2px;
+  object-fit: cover;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  border-radius: 50%;
+  background: #ffffff;
   font-size: 22px;
 }
 
@@ -465,14 +465,13 @@ body {
 }
 
 .brand-circle-img {
-  width: 72px;
-  height: 38px;
-  flex: 0 0 72px;
-  object-fit: contain;
-  border: 1px solid rgba(139, 26, 26, 0.25);
-  border-radius: 10px;
-  background: #0b0505;
-  padding: 2px;
+  width: 42px;
+  height: 42px;
+  flex: 0 0 42px;
+  object-fit: cover;
+  border: 2px solid #fed7aa;
+  border-radius: 50%;
+  background: #ffffff;
 }
 
 .sidebar-brand h2 {

@@ -111,7 +111,18 @@ export default function App() {
   const [cart, setCart] = useState(() => {
     try {
       const saved = safeStorage.getItem('shree_cart');
-      return saved ? JSON.parse(saved) : [];
+      const parsed = saved ? JSON.parse(saved) : [];
+      return Array.isArray(parsed)
+        ? parsed.filter(
+            (i) =>
+              i &&
+              i.productId &&
+              i.variant &&
+              Number.isInteger(Number(i.quantity)) &&
+              Number(i.quantity) > 0 &&
+              Number(i.unitPrice) > 0
+          )
+        : [];
     } catch {
       return [];
     }
@@ -187,18 +198,55 @@ export default function App() {
       setMyOrders(ordRes.orders || []);
       setReviews(revRes.reviews || []);
 
-      if (prodRes.products) {
-        setCart((prev) =>
-          prev.map((item) => {
-            const latest = prodRes.products.find((p) => String(p._id) === String(item.productId));
-            if (!latest || !latest.inStock) return item;
-            const updatedPrice = latest.prices?.[item.variant];
-            if (updatedPrice && Number(updatedPrice) !== item.unitPrice) {
-              return { ...item, unitPrice: Number(updatedPrice), name: latest.name, image: latest.image };
+      if (Array.isArray(prodRes.products) && prodRes.products.length > 0) {
+        setCart((prev) => {
+          if (!prev.length) return prev;
+          let changed = false;
+          const next = [];
+          for (const item of prev) {
+            const byId = prodRes.products.find((p) => String(p._id) === String(item.productId));
+            const byName = !byId && item.name
+              ? prodRes.products.find(
+                  (p) => String(p.name || '').trim().toLowerCase() === String(item.name).trim().toLowerCase()
+                )
+              : null;
+            const latest = byId || byName;
+            if (!latest || !latest.inStock) {
+              changed = true;
+              continue;
             }
-            return item;
-          })
-        );
+            const updatedPrice = latest.prices?.[item.variant];
+            if (!updatedPrice || Number(updatedPrice) <= 0) {
+              changed = true;
+              continue;
+            }
+            const nextId = String(latest._id);
+            const nextPrice = Number(updatedPrice);
+            const nextName = latest.name;
+            const nextImg = latest.image;
+            const nextQty = Math.min(99, Math.max(1, Number.parseInt(item.quantity, 10) || 1));
+            if (
+              nextId !== String(item.productId) ||
+              nextPrice !== Number(item.unitPrice) ||
+              nextName !== item.name ||
+              nextImg !== item.image ||
+              nextQty !== Number(item.quantity)
+            ) {
+              changed = true;
+              next.push({
+                ...item,
+                productId: nextId,
+                unitPrice: nextPrice,
+                name: nextName,
+                image: nextImg,
+                quantity: nextQty
+              });
+            } else {
+              next.push(item);
+            }
+          }
+          return changed ? next : prev;
+        });
       }
     } catch (err) {
       console.error(err);
@@ -280,25 +328,31 @@ export default function App() {
   }, [fetchStoreData, activeTrackedOrder, notify]);
 
   const handleAddToCart = (product, variantObj, qtyToAdd = 1) => {
+    if (!product?.inStock || !variantObj || Number(variantObj.price) <= 0) return;
+    const increment = Math.max(1, Number.parseInt(qtyToAdd, 10) || 1);
     setCart((prev) => {
       const idx = prev.findIndex(
-        (i) => i.productId === product._id && i.variant === variantObj.key
+        (i) => String(i.productId) === String(product._id) && i.variant === variantObj.key
       );
       if (idx > -1) {
         const copy = [...prev];
-        copy[idx] = { ...copy[idx], quantity: copy[idx].quantity + qtyToAdd };
+        copy[idx] = {
+          ...copy[idx],
+          unitPrice: Number(variantObj.price),
+          quantity: Math.min(99, copy[idx].quantity + increment)
+        };
         return copy;
       }
       return [
         ...prev,
         {
-          productId: product._id,
+          productId: String(product._id),
           name: product.name,
           image: product.image,
           variant: variantObj.key,
           variantLabel: variantObj.fullLabel,
-          unitPrice: variantObj.price,
-          quantity: qtyToAdd
+          unitPrice: Number(variantObj.price),
+          quantity: Math.min(99, increment)
         }
       ];
     });
@@ -306,13 +360,19 @@ export default function App() {
   };
 
   const handleUpdateQty = (productId, variant, newQty) => {
-    if (newQty <= 0) {
-      setCart((prev) => prev.filter((i) => !(i.productId === productId && i.variant === variant)));
+    const qty = Number.parseInt(newQty, 10) || 0;
+    if (qty <= 0) {
+      setCart((prev) =>
+        prev.filter((i) => !(String(i.productId) === String(productId) && i.variant === variant))
+      );
       return;
     }
+    const clamped = Math.min(99, qty);
     setCart((prev) =>
       prev.map((i) =>
-        i.productId === productId && i.variant === variant ? { ...i, quantity: newQty } : i
+        String(i.productId) === String(productId) && i.variant === variant
+          ? { ...i, quantity: clamped }
+          : i
       )
     );
   };
@@ -564,13 +624,17 @@ export default function App() {
             addresses={addresses}
             selectedAddress={selectedAddress}
             coupons={coupons}
+            storeInfo={storeInfo}
             cashOnDeliveryEnabled={storeInfo?.cashOnDeliveryEnabled !== false}
             preselectedCouponCode={preselectedCouponCode}
             onSelectAddress={(addr) => setSelectedAddress(addr)}
             onOpenAddressModal={() => setAddressModalOpen(true)}
             onRequireAuth={() => setAuthModalOpen(true)}
             onUpdateQty={handleUpdateQty}
-            onClearCart={() => setCart([])}
+            onClearCart={() => {
+              setCart([]);
+              setPreselectedCouponCode('');
+            }}
             onBackToMenu={() => setView('menu')}
             onOrderPlaced={(newOrder) => {
               setActiveTrackedOrder(newOrder);
@@ -1017,7 +1081,12 @@ export default function App() {
           }}
         />
       )}
-      <ChatWidget open={helpChatOpen} onOpenChange={setHelpChatOpen} storeInfo={storeInfo} />
+      <ChatWidget
+        open={helpChatOpen}
+        onOpenChange={setHelpChatOpen}
+        storeInfo={storeInfo}
+        hasCartBar={view === 'menu' && cartCount > 0}
+      />
     </div>
   );
 }

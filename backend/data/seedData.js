@@ -1,6 +1,8 @@
 const crypto = require('crypto');
 
 const makeId = () => crypto.randomBytes(12).toString('hex');
+const makeStableId = (key) =>
+  crypto.createHash('sha256').update(String(key)).digest('hex').slice(0, 24);
 
 const daysAgo = (d) => new Date(Date.now() - d * 24 * 3600 * 1000).toISOString();
 const daysFromNow = (d) => new Date(Date.now() + d * 24 * 3600 * 1000).toISOString();
@@ -8,7 +10,7 @@ const daysFromNow = (d) => new Date(Date.now() + d * 24 * 3600 * 1000).toISOStri
 function createSeedData() {
   const products = [
     {
-      _id: makeId(),
+      _id: makeStableId('prod:kaju-katli'),
       name: 'Royal Silver Kaju Katli',
       category: 'Sweets',
       description: 'Silky pure Goan cashew fudge slow-cooked in organic sugar syrup and adorned with edible silver varq.',
@@ -25,7 +27,7 @@ function createSeedData() {
       updatedAt: daysAgo(1)
     },
     {
-      _id: makeId(),
+      _id: makeStableId('prod:motichoor-ladoo'),
       name: 'Pure Ghee Motichoor Ladoo',
       category: 'Sweets',
       description: 'Melt-in-mouth tiny pearls of gram flour fried in pure A2 cow ghee, steeped in Kashmiri saffron syrup with pistachios & melon seeds.',
@@ -42,7 +44,7 @@ function createSeedData() {
       updatedAt: daysAgo(1)
     },
     {
-      _id: makeId(),
+      _id: makeStableId('prod:gulab-jamun'),
       name: 'Desi Ghee Gulab Jamun',
       category: 'Sweets',
       description: 'Warm, soft khoya & paneer dumplings soaked in fragrant rose-water and green cardamom sugar syrup.',
@@ -59,7 +61,7 @@ function createSeedData() {
       updatedAt: daysAgo(2)
     },
     {
-      _id: makeId(),
+      _id: makeStableId('prod:rasmalai'),
       name: 'Shahi Kesar Rasmalai',
       category: 'Sweets',
       description: 'Delicate artisanal chhena patties chilled in rich saffron-pistachio rabri milk.',
@@ -76,7 +78,7 @@ function createSeedData() {
       updatedAt: daysAgo(2)
     },
     {
-      _id: makeId(),
+      _id: makeStableId('prod:kesar-jalebi'),
       name: 'Crispy Kesar Desi Ghee Jalebi',
       category: 'Sweets',
       description: 'Piping hot fermented-batter spirals fried golden crisp in pure ghee and dipped in saffron-lemon syrup.',
@@ -93,7 +95,7 @@ function createSeedData() {
       updatedAt: daysAgo(1)
     },
     {
-      _id: makeId(),
+      _id: makeStableId('prod:kesar-peda'),
       name: 'Mathura Kesar Mawa Peda',
       category: 'Sweets',
       description: 'Slow-caramelized rich milk khoya medallions infused with nutmeg, green cardamom, and Kashmiri saffron threads.',
@@ -110,7 +112,7 @@ function createSeedData() {
       updatedAt: daysAgo(1)
     },
     {
-      _id: makeId(),
+      _id: makeStableId('prod:cakes'),
       name: 'Belgian Chocolate Truffle Cake',
       category: 'Cakes',
       description: '100% Eggless fresh cream sponge layered with velvety dark chocolate ganache, curls & roasted pistachio crumble.',
@@ -127,7 +129,7 @@ function createSeedData() {
       updatedAt: daysAgo(1)
     },
     {
-      _id: makeId(),
+      _id: makeStableId('prod:dry-fruits'),
       name: 'Shahi Roasted Dry Fruits Platter',
       category: 'Dry Fruits',
       description: 'Hand-picked jumbo California almonds, whole W240 cashews, salted green pistachios, golden kishmish & walnut halves.',
@@ -144,7 +146,7 @@ function createSeedData() {
       updatedAt: daysAgo(1)
     },
     {
-      _id: makeId(),
+      _id: makeStableId('prod:gift-hamper'),
       name: 'Shahi Assorted Mithai Gift Hamper',
       category: 'Gift Hampers',
       description: 'Signature maroon & gold celebration hamper packed with Kaju Katli, Dry Fruits, Kesar Peda & Motichoor Ladoo.',
@@ -161,7 +163,7 @@ function createSeedData() {
       updatedAt: daysAgo(1)
     },
     {
-      _id: makeId(),
+      _id: makeStableId('prod:bikaneri-bhujia'),
       name: 'Bikaneri Navratan Bhujia & Mixture',
       category: 'Namkeen',
       description: 'Crunchy moth-bean & besan sev tossed with roasted cashews, peanuts, curry leaves & signature Marwari spice blend.',
@@ -178,7 +180,7 @@ function createSeedData() {
       updatedAt: daysAgo(3)
     },
     {
-      _id: makeId(),
+      _id: makeStableId('prod:punjabi-samosa'),
       name: 'Crispy Punjabi Samosa',
       category: 'Namkeen',
       description: 'Flaky golden pastry stuffed with spiced masala potatoes, green peas & roasted coriander seeds. Served hot with mint & imli chutneys.',
@@ -195,7 +197,7 @@ function createSeedData() {
       updatedAt: daysAgo(1)
     },
     {
-      _id: makeId(),
+      _id: makeStableId('prod:raj-kachori'),
       name: 'Royal Khasta Raj Kachori Chaat',
       category: 'Namkeen',
       description: 'Crisp puffed kachori filled with sprouted moong, chilled sweetened curd, mint & imli chutneys, pomegranate & fine sev.',
@@ -212,7 +214,7 @@ function createSeedData() {
       updatedAt: daysAgo(1)
     },
     {
-      _id: makeId(),
+      _id: makeStableId('prod:cookies'),
       name: 'Desi Ghee Badam & Butter Cookies',
       category: 'Cookies',
       description: 'Crisp oven-baked eggless bakery cookies made with pure butter, roasted almonds, cardamom & organic sugar.',
@@ -229,7 +231,7 @@ function createSeedData() {
       updatedAt: daysAgo(1)
     },
     {
-      _id: makeId(),
+      _id: makeStableId('prod:breads'),
       name: 'Soft Bakery Milk Loaf & Multigrain Bread',
       category: 'Breads',
       description: 'Fluffy, preservative-free oven-fresh sliced sandwich loaf & brown bread baked every morning at our Rewa bakery.',
@@ -246,7 +248,7 @@ function createSeedData() {
       updatedAt: daysAgo(1)
     },
     {
-      _id: makeId(),
+      _id: makeStableId('prod:rusks'),
       name: 'Golden Elaichi Suji Bakery Rusk',
       category: 'Rusks',
       description: 'Extra-crispy twice-baked suji & aromatic green cardamom tea rusks — the ideal companion for morning & evening chai.',
@@ -263,7 +265,7 @@ function createSeedData() {
       updatedAt: daysAgo(1)
     },
     {
-      _id: makeId(),
+      _id: makeStableId('prod:kulfi'),
       name: 'Matka Malai Kesar Pista Kulfi',
       category: 'Kulfi',
       description: 'Slow-reduced creamy dairy rabri frozen traditionally with Kashmiri kesar, crushed pistachios & cardamom.',
@@ -280,7 +282,7 @@ function createSeedData() {
       updatedAt: daysAgo(1)
     },
     {
-      _id: makeId(),
+      _id: makeStableId('prod:ice-cream'),
       name: 'Artisanal Belgian Choco & Kesar Ice Cream',
       category: 'Ice Cream',
       description: 'Velvety small-batch dairy ice cream crafted with pure farm milk, rich cocoa & royal dry fruit swirls.',
@@ -300,7 +302,7 @@ function createSeedData() {
 
   const coupons = [
     {
-      _id: makeId(),
+      _id: makeStableId('coupon:FESTIVE20'),
       code: 'FESTIVE20',
       discountType: 'percentage',
       discountValue: 20,
@@ -314,7 +316,7 @@ function createSeedData() {
       updatedAt: daysAgo(1)
     },
     {
-      _id: makeId(),
+      _id: makeStableId('coupon:FIRST50'),
       code: 'FIRST50',
       discountType: 'flat',
       discountValue: 50,
@@ -328,7 +330,7 @@ function createSeedData() {
       updatedAt: daysAgo(2)
     },
     {
-      _id: makeId(),
+      _id: makeStableId('coupon:ROYAL150'),
       code: 'ROYAL150',
       discountType: 'flat',
       discountValue: 150,
@@ -344,7 +346,7 @@ function createSeedData() {
   ];
 
   const deliveryConfig = {
-    _id: makeId(),
+    _id: makeStableId('config:delivery'),
     shopName: 'Radha Swami Sweets',
     shopTagline: 'Making Moments',
     shopCategory: 'Bakery | Restaurant | Dairy | Snacks',
@@ -379,4 +381,4 @@ function createSeedData() {
   };
 }
 
-module.exports = { createSeedData, makeId };
+module.exports = { createSeedData, makeId, makeStableId };

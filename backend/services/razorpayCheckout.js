@@ -194,15 +194,21 @@ async function prepareOrder(checkout, authUser = null, { isCod = false } = {}) {
   }
 
   const allowedVariants = new Set(['piece', 'full', 'half', '250g', '500g', '1kg']);
+  let cachedProducts = null;
   const normalizedItems = await Promise.all(items.map(async (item) => {
     const quantity = Number(item.quantity);
     if (!Number.isInteger(quantity) || quantity < 1 || quantity > 99 || !allowedVariants.has(item.variant)) {
       throw new Error('One or more cart items are invalid.');
     }
-    const product = await store.getProductById(String(item.productId));
+    let product = item.productId ? await store.getProductById(String(item.productId)) : null;
+    if (!product && item.name) {
+      if (!cachedProducts) cachedProducts = await store.getProducts();
+      const targetName = String(item.name).trim().toLowerCase();
+      product = cachedProducts.find((p) => String(p.name || '').trim().toLowerCase() === targetName) || null;
+    }
     const unitPrice = Number(product?.prices?.[item.variant]);
     if (!product || !product.inStock || !Number.isFinite(unitPrice) || unitPrice <= 0) {
-      throw new Error('A product in your cart is unavailable. Please refresh your cart.');
+      throw new Error(`"${item.name || 'This item'}" is currently unavailable. Please update your cart.`);
     }
     return {
       productId: String(product._id),

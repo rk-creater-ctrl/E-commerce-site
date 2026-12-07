@@ -80,14 +80,14 @@ body {
 }
 
 .sw-brand-logo {
-  width: 78px;
-  height: 42px;
-  flex: 0 0 78px;
-  object-fit: contain;
-  border: 1px solid rgba(139, 26, 26, 0.25);
-  border-radius: 10px;
-  background: #0b0505;
-  padding: 2px;
+  width: 44px;
+  height: 44px;
+  flex: 0 0 44px;
+  object-fit: cover;
+  border: 2px solid #ffe4d1;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 4px 12px rgba(185, 28, 28, 0.16);
 }
 
 .sw-brand-text {
@@ -1258,6 +1258,7 @@ body {
 
 .sw-step-body {
   flex: 1;
+  min-width: 0;
 }
 
 .sw-step-head {
@@ -1459,6 +1460,7 @@ body {
 
 .sw-line-name {
   flex: 1;
+  min-width: 0;
 }
 
 .sw-line-name strong {
@@ -1473,12 +1475,25 @@ body {
 .sw-qty-box {
   display: inline-flex;
   align-items: center;
+  flex-shrink: 0;
   gap: 10px;
   border: 1px solid #d4d5d9;
   padding: 4px 8px;
   border-radius: 6px;
   color: var(--sw-green);
   font-weight: 800;
+}
+
+.sw-clear-cart-btn {
+  border: 1px solid #fecaca;
+  background: #fef2f2;
+  color: #dc2626;
+  font-size: 11px;
+  font-weight: 800;
+  padding: 4px 9px;
+  border-radius: 8px;
+  cursor: pointer;
+  flex-shrink: 0;
 }
 
 .sw-qty-box button {
@@ -1992,11 +2007,11 @@ body {
 }
 
 .pg-logo {
-  width: 60px;
-  height: 36px;
-  border-radius: 9px;
-  background: #0b0505;
-  padding: 2px;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: #ffffff;
+  overflow: hidden;
   display: grid;
   place-items: center;
   font-size: 20px;
@@ -2614,13 +2629,13 @@ body {
 }
 
 .sw-footer-logo {
-  width: 72px;
-  height: 38px;
-  object-fit: contain;
-  border-radius: 8px;
-  background: #0b0505;
-  padding: 2px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  width: 42px;
+  height: 42px;
+  flex: 0 0 42px;
+  object-fit: cover;
+  border-radius: 50%;
+  background: #ffffff;
+  border: 1.5px solid rgba(255, 255, 255, 0.28);
 }
 
 .sw-footer-contact-col {
@@ -2851,6 +2866,9 @@ body {
   .sw-track-details-grid,
   .sw-trust-grid {
     grid-template-columns: 1fr !important;
+  }
+  .sw-receipt-col {
+    order: -1;
   }
   .sw-mind-row {
     gap: 16px 14px;
@@ -3278,8 +3296,8 @@ body {
 .pg-logo img {
   width: 100%;
   height: 100%;
-  object-fit: contain;
-  border-radius: inherit;
+  object-fit: cover;
+  border-radius: 50%;
 }
 
 .sw-gate-showcase {
@@ -3521,9 +3539,9 @@ body {
   }
 
   .sw-brand-logo {
-    width: 60px;
-    height: 34px;
-    flex-basis: 60px;
+    width: 36px;
+    height: 36px;
+    flex-basis: 36px;
   }
 
   .sw-brand-name {

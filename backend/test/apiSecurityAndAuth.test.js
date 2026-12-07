@@ -215,6 +215,22 @@ async function request(baseUrl, method, urlPath, body = null, headers = {}) {
     assert.strictEqual(codOrder.data.order.user.id, phoneLogin.data.user._id);
     assert.strictEqual(codOrder.data.order.user.email, '');
 
+    // Stale cart productId (e.g. across serverless seed resets) still resolves by name & enforces real price
+    const staleIdOrder = await request(
+      baseUrl,
+      'POST',
+      '/api/orders',
+      {
+        items: [{ productId: 'stale-old-id', name: firstProd.name, variant: variantKey, unitPrice: 1, quantity: 1 }],
+        deliveryAddress: { label: 'Home', street: '12 Station Road', city: 'Rewa', pincode: '486001', lat: 24.5445, lng: 81.3095 },
+        paymentMethod: 'Cash on Delivery'
+      },
+      { Authorization: `Bearer ${cust2.data.token}` }
+    );
+    assert.strictEqual(staleIdOrder.status, 201);
+    assert.strictEqual(staleIdOrder.data.order.items[0].productId, firstProd._id);
+    assert.strictEqual(staleIdOrder.data.order.subtotal, realPrice);
+
     const orderNum = codOrder.data.order.orderNumber;
     const orderId = codOrder.data.order._id;
     const trackingToken = codOrder.data.customerTrackingToken;
@@ -271,11 +287,12 @@ async function request(baseUrl, method, urlPath, body = null, headers = {}) {
     assert.strictEqual(phoneOrders.data.orders.length, 1);
     assert.strictEqual(phoneOrders.data.orders[0].orderNumber, orderNum);
 
+    // Stale-ID order went to cust2 (1 order); email user now has only that order
     const cust2Orders = await request(baseUrl, 'GET', '/api/orders', null, {
       Authorization: `Bearer ${cust2.data.token}`
     });
     assert.strictEqual(cust2Orders.status, 200);
-    assert.strictEqual(cust2Orders.data.orders.length, 0);
+    assert.strictEqual(cust2Orders.data.orders.length, 1);
 
     // 6. Track endpoint blocks unauthorized access & handles multi-byte UTF-8 token safely
     const anonTrack = await request(baseUrl, 'GET', `/api/orders/track/${orderNum}`);

@@ -42,7 +42,8 @@ const css = `
 .cw-send{background:#ff5200;border:0;border-radius:10px;padding:0 16px;font-weight:700;color:#fff;cursor:pointer}
 .cw-send:disabled{opacity:.55;cursor:default}
 @media(max-width:760px){
-  .cw-fab-stack{right:14px;bottom:calc(76px + env(safe-area-inset-bottom));gap:10px}
+  .cw-fab-stack{right:14px;bottom:calc(76px + env(safe-area-inset-bottom));gap:10px;transition:bottom .18s ease}
+  .cw-fab-stack.has-cart-bar{bottom:calc(132px + env(safe-area-inset-bottom))}
   .cw-ig-btn{width:46px;height:46px}
   .cw-btn{width:54px;height:54px}
   .cw-panel{right:12px;bottom:calc(136px + env(safe-area-inset-bottom));width:calc(100vw - 24px);height:min(520px,calc(100vh - 156px));max-height:calc(100dvh - 156px)}
@@ -65,7 +66,7 @@ function InstagramGlyph() {
   );
 }
 
-export default function ChatWidget({ open: controlledOpen, onOpenChange, storeInfo }) {
+export default function ChatWidget({ open: controlledOpen, onOpenChange, storeInfo, hasCartBar = false }) {
   const [localOpen, setLocalOpen] = useState(false);
   const open = typeof controlledOpen === 'boolean' ? controlledOpen : localOpen;
   const setOpen = onOpenChange || setLocalOpen;
@@ -255,7 +256,7 @@ export default function ChatWidget({ open: controlledOpen, onOpenChange, storeIn
           </form>
         </div>
       )}
-      <div className="cw-fab-stack">
+      <div className={`cw-fab-stack ${hasCartBar ? 'has-cart-bar' : ''}`}>
         <a
           href={instagramUrl}
           target="_blank"

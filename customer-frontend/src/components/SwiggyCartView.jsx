@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   User,
   MapPin,
@@ -34,6 +34,7 @@ export default function SwiggyCartView({
   addresses,
   selectedAddress,
   coupons,
+  storeInfo = null,
   cashOnDeliveryEnabled = true,
   preselectedCouponCode,
   onSelectAddress,
@@ -55,26 +56,31 @@ export default function SwiggyCartView({
 
   useEffect(() => {
     if (user) {
-      if (user.name) setCustomerName(user.name);
+      setCustomerName(user.name || '');
       if (user.phone) setCustomerPhone((prev) => prev || user.phone);
+    } else {
+      setCustomerName('');
     }
   }, [user]);
   const [whatsappEnabled, setWhatsappEnabled] = useState(false);
   const [whatsappOptIn, setWhatsappOptIn] = useState(false);
+  const [onlinePaymentConfigured, setOnlinePaymentConfigured] = useState(true);
 
   const [deliveryQuote, setDeliveryQuote] = useState({
     distanceKm: 2.4,
-    deliveryCharge: 28,
-    standardFeeWithoutFree: 28,
-    packagingCharge: 5,
+    deliveryCharge: 25,
+    standardFeeWithoutFree: 25,
+    packagingCharge: 0,
     qualifiedFree: false,
-    freeDeliveryMinOrder: 999,
+    freeDeliveryMinOrder: storeInfo?.freeDeliveryMinOrder ?? 999,
     etaMinutes: 22
   });
 
   const [gatewayModalOpen, setGatewayModalOpen] = useState(false);
   const [placingCod, setPlacingCod] = useState(false);
+  const [deliveryZoneError, setDeliveryZoneError] = useState('');
   const [error, setError] = useState('');
+  const autoAppliedCodeRef = useRef('');
 
   useEffect(() => {
     let active = true;
@@ -84,6 +90,13 @@ export default function SwiggyCartView({
       })
       .catch(() => {
         if (active) setWhatsappEnabled(false);
+      });
+    apiRequest('/api/payments/config')
+      .then((cfg) => {
+        if (active) setOnlinePaymentConfigured(cfg?.configured !== false);
+      })
+      .catch(() => {
+        if (active) setOnlinePaymentConfigured(true);
       });
     return () => {
       active = false;
@@ -95,27 +108,44 @@ export default function SwiggyCartView({
     [cart]
   );
 
-  // Auto-fetch distance & fee from backend whenever selected address or subtotal changes
+  // Auto-fetch distance & fee from backend whenever address or subtotal changes
   useEffect(() => {
-    if (!selectedAddress || subtotal === 0) return;
+    if (subtotal === 0) return undefined;
+    let active = true;
+    const payload = selectedAddress
+      ? { lat: selectedAddress.lat, lng: selectedAddress.lng, subtotal }
+      : { distanceKm: 2.4, subtotal };
     apiRequest('/api/delivery/calculate', {
       method: 'POST',
-      body: JSON.stringify({
-        lat: selectedAddress.lat,
-        lng: selectedAddress.lng,
-        subtotal
-      })
+      body: JSON.stringify(payload)
     })
-      .then((q) => setDeliveryQuote(q))
-      .catch((err) => setError(err.message));
+      .then((q) => {
+        if (!active) return;
+        setDeliveryZoneError('');
+        setDeliveryQuote(q);
+      })
+      .catch((err) => {
+        if (!active) return;
+        setDeliveryZoneError(err.message);
+        setError(err.message);
+      });
+    return () => {
+      active = false;
+    };
   }, [selectedAddress, subtotal]);
 
   useEffect(() => {
-    if (preselectedCouponCode && subtotal > 0 && !appliedCoupon) {
+    if (
+      preselectedCouponCode &&
+      subtotal > 0 &&
+      !appliedCoupon &&
+      autoAppliedCodeRef.current !== preselectedCouponCode
+    ) {
+      autoAppliedCodeRef.current = preselectedCouponCode;
       handleApplyCoupon(preselectedCouponCode);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [preselectedCouponCode]);
+  }, [preselectedCouponCode, subtotal, appliedCoupon]);
 
   const discountAmount = useMemo(() => {
     if (!appliedCoupon) return 0;
@@ -156,6 +186,14 @@ export default function SwiggyCartView({
 
   const finalizeOrder = async ({ paymentMethod, paymentId = '', gatewayOrderId = '' }) => {
     setError('');
+    if (storeInfo && storeInfo.isStoreOpen === false) {
+      setError('Store is temporarily paused for new online orders right now.');
+      return;
+    }
+    if (deliveryZoneError) {
+      setError(deliveryZoneError);
+      return;
+    }
     if (!user) {
       setError('Please sign in or create an account before placing an order.');
       onRequireAuth();
@@ -350,39 +388,59 @@ export default function SwiggyCartView({
                 <h3>Choose payment method</h3>
               </div>
 
-              {error && <div className="sw-error-alert">{error}</div>}
+              {(error || deliveryZoneError) && (
+                <div className="sw-error-alert">{error || deliveryZoneError}</div>
+              )}
 
               <div className="sw-payment-choices">
-                <div className="sw-pay-hero-box">
-                  <div>
-                    <strong>Pay Online (UPI QR, GPay, PhonePe, Cards, Netbanking)</strong>
-                    <p>Instant verification via Razorpay Payment Gateway</p>
+                {onlinePaymentConfigured ? (
+                  <div className="sw-pay-hero-box">
+                    <div>
+                      <strong>Pay Online (UPI QR, GPay, PhonePe, Cards, Netbanking)</strong>
+                      <p>Instant verification via Razorpay Payment Gateway</p>
+                    </div>
+                    <button
+                      type="button"
+                      className="sw-btn-green-pay"
+                      disabled={Boolean(deliveryZoneError)}
+                      onClick={() => {
+                        if (storeInfo && storeInfo.isStoreOpen === false) {
+                          setError('Store is temporarily paused for new online orders right now.');
+                          return;
+                        }
+                        if (deliveryZoneError) {
+                          setError(deliveryZoneError);
+                          return;
+                        }
+                        if (!user) {
+                          setError('Please sign in or create an account before placing an order.');
+                          onRequireAuth();
+                          return;
+                        }
+                        if (!selectedAddress) {
+                          setError('Please select or add a delivery address first.');
+                          onOpenAddressModal();
+                          return;
+                        }
+                        if (whatsappOptIn && !isValidIndianMobile(customerPhone)) {
+                          setError('Enter a valid Indian mobile number for WhatsApp order updates.');
+                          return;
+                        }
+                        setError('');
+                        setGatewayModalOpen(true);
+                      }}
+                    >
+                      PROCEED TO PAY ₹{toPay}
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    className="sw-btn-green-pay"
-                    onClick={() => {
-                      if (!user) {
-                        setError('Please sign in or create an account before placing an order.');
-                        onRequireAuth();
-                        return;
-                      }
-                      if (!selectedAddress) {
-                        setError('Please select or add a delivery address first.');
-                        onOpenAddressModal();
-                        return;
-                      }
-                      if (whatsappOptIn && !isValidIndianMobile(customerPhone)) {
-                        setError('Enter a valid Indian mobile number for WhatsApp order updates.');
-                        return;
-                      }
-                      setError('');
-                      setGatewayModalOpen(true);
-                    }}
-                  >
-                    PROCEED TO PAY ₹{toPay}
-                  </button>
-                </div>
+                ) : (
+                  <div className="sw-pay-hero-box" style={{ opacity: 0.85, borderStyle: 'dashed' }}>
+                    <div>
+                      <strong>Online Payment (UPI / Cards)</strong>
+                      <p>Online gateway keys not configured yet — use Pay on Delivery below to place your order now.</p>
+                    </div>
+                  </div>
+                )}
 
                 {cashOnDeliveryEnabled && (
                   <div className="sw-cod-row">
@@ -392,11 +450,11 @@ export default function SwiggyCartView({
                     </div>
                     <button
                       type="button"
-                      className="sw-outline-orange"
-                      disabled={placingCod}
+                      className={onlinePaymentConfigured ? 'sw-outline-orange' : 'sw-btn-green-pay'}
+                      disabled={placingCod || Boolean(deliveryZoneError)}
                       onClick={() => finalizeOrder({ paymentMethod: 'Cash on Delivery' })}
                     >
-                      {placingCod ? 'Placing...' : 'Place COD Order'}
+                      {placingCod ? 'Placing...' : `Place COD Order • ₹${toPay}`}
                     </button>
                   </div>
                 )}
@@ -410,10 +468,21 @@ export default function SwiggyCartView({
           <div className="sw-receipt-card">
             <div className="sw-rest-mini">
               <img src={cart[0]?.image || '/uploads/images/kaju-katli.jpg'} alt="Shop" />
-              <div>
-                <h4>Radha Swami Sweets</h4>
-                <span>Sirmour Chowk, Rewa • {deliveryQuote.distanceKm} km away</span>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <h4>{storeInfo?.shopName || 'Radha Swami Sweets'}</h4>
+                <span>
+                  Sirmour Chowk, Rewa •{' '}
+                  {selectedAddress ? `${deliveryQuote.distanceKm} km away` : 'Select address'}
+                </span>
               </div>
+              <button
+                type="button"
+                className="sw-clear-cart-btn"
+                onClick={onClearCart}
+                title="Remove all items from cart"
+              >
+                Clear
+              </button>
             </div>
 
             {/* ITEMS LIST */}
@@ -485,9 +554,34 @@ export default function SwiggyCartView({
                   value={couponInput}
                   onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
                 />
+                {appliedCoupon && (
+                  <button
+                    type="button"
+                    style={{ color: '#64748b', fontSize: 11, marginRight: 6 }}
+                    onClick={() => {
+                      setAppliedCoupon(null);
+                      setCouponInput('');
+                      setCouponFeedback('');
+                    }}
+                  >
+                    REMOVE
+                  </button>
+                )}
                 <button type="button" onClick={() => handleApplyCoupon()}>APPLY</button>
               </div>
-              {couponFeedback && <small className="sw-cpn-msg">{couponFeedback}</small>}
+              {appliedCoupon ? (
+                discountAmount > 0 ? (
+                  <small className="sw-cpn-msg">
+                    ‘{appliedCoupon.code}’ applied! ₹{discountAmount} savings
+                  </small>
+                ) : (
+                  <small className="sw-cpn-msg" style={{ color: '#b45309' }}>
+                    Add ₹{Math.max(0, (appliedCoupon.minOrderAmount || 0) - subtotal)} more to unlock {appliedCoupon.code}
+                  </small>
+                )
+              ) : (
+                couponFeedback && <small className="sw-cpn-msg">{couponFeedback}</small>
+              )}
 
               {coupons.length > 0 && (
                 <div className="sw-cpn-pills">

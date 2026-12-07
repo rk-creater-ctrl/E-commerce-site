@@ -51,14 +51,15 @@ const s = {
     marginBottom: 22
   },
   logoBox: {
-    width: 52,
-    height: 52,
-    borderRadius: 16,
-    background: 'linear-gradient(135deg, #FF5200 0%, #FF7A00 100%)',
+    width: 60,
+    height: 60,
+    borderRadius: '50%',
+    background: '#ffffff',
+    border: '2px solid #fed7aa',
     display: 'grid',
     placeItems: 'center',
-    fontSize: 26,
-    boxShadow: '0 10px 24px rgba(255, 82, 0, 0.28)',
+    overflow: 'hidden',
+    boxShadow: '0 10px 24px rgba(185, 28, 28, 0.22)',
     marginBottom: 12
   },
   brandTitle: {
@@ -290,7 +291,7 @@ function UnifiedAuthForm({ onSuccess, onCloseModal = null, showBrand = true }) {
             <img
               src="/radha-swami-logo.jpg"
               alt="Radha Swami Sweets"
-              style={{ width: '100%', height: '100%', objectFit: 'contain', borderRadius: 14, background: '#0b0505', padding: 3 }}
+              style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '50%' }}
             />
           </div>
           <h1 style={s.brandTitle}>Radha Swami Sweets</h1>
