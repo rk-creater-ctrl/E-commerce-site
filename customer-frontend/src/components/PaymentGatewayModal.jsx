@@ -4,7 +4,8 @@ import { apiRequest } from '../api';
 
 let razorpayScriptPromise;
 
-function loadRazorpayScript() {
+export function loadRazorpayScript() {
+  if (typeof window === 'undefined') return Promise.resolve();
   if (window.Razorpay) return Promise.resolve();
   if (!razorpayScriptPromise) {
     razorpayScriptPromise = new Promise((resolve, reject) => {
@@ -20,6 +21,67 @@ function loadRazorpayScript() {
     });
   }
   return razorpayScriptPromise;
+}
+
+export async function launchDirectRazorpayCheckout({
+  customer,
+  checkout,
+  onSuccess,
+  onError,
+  onDismiss
+}) {
+  await loadRazorpayScript();
+  const session = await apiRequest('/api/payments/create-order', {
+    method: 'POST',
+    body: JSON.stringify(checkout)
+  });
+
+  const razorpay = new window.Razorpay({
+    key: session.keyId,
+    amount: session.amount,
+    currency: session.currency,
+    name: 'Radha Swami Sweets',
+    description: 'Making Moments • Fresh Sweets, Bakery & Snacks',
+    image: typeof window !== 'undefined' ? `${window.location.origin}/radha-swami-logo.jpg` : undefined,
+    order_id: session.gatewayOrderId,
+    prefill: {
+      name: customer?.name || '',
+      email: customer?.email || '',
+      contact: customer?.phone || ''
+    },
+    theme: { color: '#FF5200' },
+    handler: async (response) => {
+      try {
+        const verified = await apiRequest('/api/payments/verify', {
+          method: 'POST',
+          body: JSON.stringify(response)
+        });
+        const result = await apiRequest('/api/orders', {
+          method: 'POST',
+          body: JSON.stringify({
+            paymentMethod: verified.method,
+            paymentId: verified.paymentId,
+            gatewayOrderId: verified.gatewayOrderId
+          })
+        });
+        onSuccess?.({
+          ...result.order,
+          customerTrackingToken: result.customerTrackingToken,
+          whatsappNotification: result.whatsappNotification
+        });
+      } catch (err) {
+        onError?.(err.message);
+      }
+    },
+    modal: {
+      ondismiss: () => onDismiss?.()
+    }
+  });
+
+  razorpay.on('payment.failed', (response) => {
+    onError?.(response.error?.description || 'Payment failed. Please try again.');
+  });
+  razorpay.open();
 }
 
 export default function PaymentGatewayModal({
@@ -51,59 +113,16 @@ export default function PaymentGatewayModal({
     setProcessing(true);
     setError('');
     try {
-      await loadRazorpayScript();
-      const session = await apiRequest('/api/payments/create-order', {
-        method: 'POST',
-        body: JSON.stringify(checkout)
-      });
-
-      const razorpay = new window.Razorpay({
-        key: session.keyId,
-        amount: session.amount,
-        currency: session.currency,
-        name: 'Radha Swami Sweets',
-        description: 'Making Moments • Fresh Sweets, Bakery & Snacks',
-        order_id: session.gatewayOrderId,
-        prefill: {
-          name: customer?.name || '',
-          email: customer?.email || '',
-          contact: customer?.phone || ''
+      await launchDirectRazorpayCheckout({
+        customer,
+        checkout,
+        onSuccess: onPaymentSuccess,
+        onError: (msg) => {
+          setError(msg);
+          setProcessing(false);
         },
-        theme: { color: '#FF5200' },
-        handler: async (response) => {
-          try {
-            const verified = await apiRequest('/api/payments/verify', {
-              method: 'POST',
-              body: JSON.stringify(response)
-            });
-            const result = await apiRequest('/api/orders', {
-              method: 'POST',
-              body: JSON.stringify({
-                paymentMethod: verified.method,
-                paymentId: verified.paymentId,
-                gatewayOrderId: verified.gatewayOrderId
-              })
-            });
-            onPaymentSuccess({
-              ...result.order,
-              customerTrackingToken: result.customerTrackingToken,
-              whatsappNotification: result.whatsappNotification
-            });
-          } catch (err) {
-            setError(err.message);
-            setProcessing(false);
-          }
-        },
-        modal: {
-          ondismiss: () => setProcessing(false)
-        }
+        onDismiss: () => setProcessing(false)
       });
-
-      razorpay.on('payment.failed', (response) => {
-        setError(response.error?.description || 'Payment failed. Please try again.');
-        setProcessing(false);
-      });
-      razorpay.open();
     } catch (err) {
       setError(err.message);
       setProcessing(false);

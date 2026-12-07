@@ -15,7 +15,7 @@ import {
   Sparkles
 } from 'lucide-react';
 import { apiRequest } from '../api';
-import PaymentGatewayModal from './PaymentGatewayModal';
+import { loadRazorpayScript, launchDirectRazorpayCheckout } from './PaymentGatewayModal';
 
 function isValidIndianMobile(phone) {
   const digits = String(phone || '').replace(/\D/g, '');
@@ -76,7 +76,7 @@ export default function SwiggyCartView({
     etaMinutes: 22
   });
 
-  const [gatewayModalOpen, setGatewayModalOpen] = useState(false);
+  const [openingOnlinePay, setOpeningOnlinePay] = useState(false);
   const [placingCod, setPlacingCod] = useState(false);
   const [deliveryZoneError, setDeliveryZoneError] = useState('');
   const [error, setError] = useState('');
@@ -84,6 +84,7 @@ export default function SwiggyCartView({
 
   useEffect(() => {
     let active = true;
+    loadRazorpayScript().catch(() => {});
     apiRequest('/api/whatsapp/status')
       .then(({ enabled }) => {
         if (active) setWhatsappEnabled(Boolean(enabled));
@@ -184,56 +185,90 @@ export default function SwiggyCartView({
     }
   };
 
-  const finalizeOrder = async ({ paymentMethod, paymentId = '', gatewayOrderId = '' }) => {
-    setError('');
+  const validateCheckoutPrerequisites = () => {
     if (storeInfo && storeInfo.isStoreOpen === false) {
       setError('Store is temporarily paused for new online orders right now.');
-      return;
+      return false;
     }
     if (deliveryZoneError) {
       setError(deliveryZoneError);
-      return;
+      return false;
     }
     if (!user) {
       setError('Please sign in or create an account before placing an order.');
       onRequireAuth();
-      return;
+      return false;
     }
     if (!selectedAddress) {
       setError('Please choose or add a delivery address before placing your order.');
       onOpenAddressModal();
-      return;
+      return false;
     }
     if (whatsappOptIn && !isValidIndianMobile(customerPhone)) {
       setError('Enter a valid Indian mobile number for WhatsApp order updates.');
-      return;
+      return false;
     }
+    return true;
+  };
+
+  const buildCheckoutPayload = () => ({
+    user: {
+      id: user?._id || user?.id || 'guest',
+      name: user?.name || customerName || 'Customer',
+      email: user?.email || '',
+      phone: customerPhone
+    },
+    items: cart,
+    couponCode: appliedCoupon && discountAmount > 0 ? appliedCoupon.code : '',
+    distanceKm: deliveryQuote.distanceKm,
+    deliveryAddress: {
+      label: selectedAddress.label || 'Home',
+      street: `${selectedAddress.flatNo ? selectedAddress.flatNo + ', ' : ''}${selectedAddress.street}`,
+      landmark: selectedAddress.landmark || '',
+      city: selectedAddress.city || 'Rewa',
+      pincode: selectedAddress.pincode || '486001',
+      lat: selectedAddress.lat,
+      lng: selectedAddress.lng
+    },
+    cookingInstructions,
+    noContactDelivery,
+    whatsappOptIn
+  });
+
+  const handlePayOnlineDirect = async () => {
+    setError('');
+    if (!validateCheckoutPrerequisites()) return;
+    setOpeningOnlinePay(true);
+    try {
+      await launchDirectRazorpayCheckout({
+        customer: { name: user?.name || customerName, email: user?.email, phone: customerPhone },
+        checkout: buildCheckoutPayload(),
+        onSuccess: (order) => {
+          setOpeningOnlinePay(false);
+          onClearCart();
+          onOrderPlaced(order);
+        },
+        onError: (msg) => {
+          setError(msg);
+          setOpeningOnlinePay(false);
+        },
+        onDismiss: () => setOpeningOnlinePay(false)
+      });
+    } catch (err) {
+      setError(err.message);
+      setOpeningOnlinePay(false);
+    }
+  };
+
+  const finalizeOrder = async ({ paymentMethod, paymentId = '', gatewayOrderId = '' }) => {
+    setError('');
+    if (!validateCheckoutPrerequisites()) return;
     setPlacingCod(true);
     try {
       const res = await apiRequest('/api/orders', {
         method: 'POST',
         body: JSON.stringify({
-          user: {
-            id: user?._id || user?.id || 'guest',
-            name: user?.name || customerName || 'Customer',
-            email: user?.email || '',
-            phone: customerPhone
-          },
-          items: cart,
-          couponCode: appliedCoupon && discountAmount > 0 ? appliedCoupon.code : '',
-          distanceKm: deliveryQuote.distanceKm,
-          deliveryAddress: {
-            label: selectedAddress.label || 'Home',
-            street: `${selectedAddress.flatNo ? selectedAddress.flatNo + ', ' : ''}${selectedAddress.street}`,
-            landmark: selectedAddress.landmark || '',
-            city: selectedAddress.city || 'Rewa',
-            pincode: selectedAddress.pincode || '486001',
-            lat: selectedAddress.lat,
-            lng: selectedAddress.lng
-          },
-          cookingInstructions,
-          noContactDelivery,
-          whatsappOptIn,
+          ...buildCheckoutPayload(),
           paymentMethod,
           paymentId,
           gatewayOrderId
@@ -402,35 +437,10 @@ export default function SwiggyCartView({
                     <button
                       type="button"
                       className="sw-btn-green-pay"
-                      disabled={Boolean(deliveryZoneError)}
-                      onClick={() => {
-                        if (storeInfo && storeInfo.isStoreOpen === false) {
-                          setError('Store is temporarily paused for new online orders right now.');
-                          return;
-                        }
-                        if (deliveryZoneError) {
-                          setError(deliveryZoneError);
-                          return;
-                        }
-                        if (!user) {
-                          setError('Please sign in or create an account before placing an order.');
-                          onRequireAuth();
-                          return;
-                        }
-                        if (!selectedAddress) {
-                          setError('Please select or add a delivery address first.');
-                          onOpenAddressModal();
-                          return;
-                        }
-                        if (whatsappOptIn && !isValidIndianMobile(customerPhone)) {
-                          setError('Enter a valid Indian mobile number for WhatsApp order updates.');
-                          return;
-                        }
-                        setError('');
-                        setGatewayModalOpen(true);
-                      }}
+                      disabled={openingOnlinePay || placingCod || Boolean(deliveryZoneError)}
+                      onClick={handlePayOnlineDirect}
                     >
-                      PROCEED TO PAY ₹{toPay}
+                      {openingOnlinePay ? 'Opening Razorpay...' : `PROCEED TO PAY ₹${toPay}`}
                     </button>
                   </div>
                 ) : (
@@ -451,7 +461,7 @@ export default function SwiggyCartView({
                     <button
                       type="button"
                       className={onlinePaymentConfigured ? 'sw-outline-orange' : 'sw-btn-green-pay'}
-                      disabled={placingCod || Boolean(deliveryZoneError)}
+                      disabled={placingCod || openingOnlinePay || Boolean(deliveryZoneError)}
                       onClick={() => finalizeOrder({ paymentMethod: 'Cash on Delivery' })}
                     >
                       {placingCod ? 'Placing...' : `Place COD Order • ₹${toPay}`}
@@ -648,42 +658,6 @@ export default function SwiggyCartView({
           </div>
         </aside>
       </div>
-
-      {gatewayModalOpen && (
-        <PaymentGatewayModal
-          amount={toPay}
-          customer={{ name: user?.name || customerName, email: user?.email, phone: customerPhone }}
-          checkout={{
-            user: {
-              id: user?._id || user?.id || 'guest',
-              name: user?.name || customerName || 'Customer',
-              email: user?.email || '',
-              phone: customerPhone
-            },
-            items: cart,
-            couponCode: appliedCoupon && discountAmount > 0 ? appliedCoupon.code : '',
-            distanceKm: deliveryQuote.distanceKm,
-            deliveryAddress: {
-              label: selectedAddress.label || 'Home',
-              street: `${selectedAddress.flatNo ? selectedAddress.flatNo + ', ' : ''}${selectedAddress.street}`,
-              landmark: selectedAddress.landmark || '',
-              city: selectedAddress.city || 'Rewa',
-              pincode: selectedAddress.pincode || '486001',
-              lat: selectedAddress.lat,
-              lng: selectedAddress.lng
-            },
-            cookingInstructions,
-            noContactDelivery,
-            whatsappOptIn
-          }}
-          onClose={() => setGatewayModalOpen(false)}
-          onPaymentSuccess={(order) => {
-            setGatewayModalOpen(false);
-            onClearCart();
-            onOrderPlaced(order);
-          }}
-        />
-      )}
     </div>
   );
 }
