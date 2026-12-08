@@ -18,7 +18,11 @@ import {
   ArrowRight,
   HelpCircle,
   Truck,
-  Menu as MenuIcon
+  Menu as MenuIcon,
+  X,
+  Phone,
+  ShoppingBag,
+  User as UserIcon
 } from 'lucide-react';
 import {
   apiRequest,
@@ -131,10 +135,29 @@ export default function App() {
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [profileModalOpen, setProfileModalOpen] = useState(false);
   const [helpChatOpen, setHelpChatOpen] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [reviewProduct, setReviewProduct] = useState(null);
   const [toast, setToast] = useState('');
   const [orderConfirmation, setOrderConfirmation] = useState(null);
   const menuRef = useRef(null);
+
+  useEffect(() => {
+    if (!mobileMenuOpen) return undefined;
+    const onKeyDown = (event) => {
+      if (event.key === 'Escape') setMobileMenuOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [mobileMenuOpen]);
+
+  const handleHamburgerCategorySelect = (categoryId) => {
+    setSelectedCategory(categoryId);
+    setView('menu');
+    setMobileMenuOpen(false);
+    setTimeout(() => {
+      menuRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 60);
+  };
 
   const notify = useCallback((msg) => {
     setToast(msg);
@@ -577,9 +600,221 @@ export default function App() {
               <span>Cart</span>
               <span className="cart-badge-num">{cartCount}</span>
             </button>
+
+            <button
+              type="button"
+              className="sw-hamburger-btn"
+              onClick={() => setMobileMenuOpen(true)}
+              aria-label="Open menu"
+              aria-expanded={mobileMenuOpen}
+            >
+              <MenuIcon size={21} />
+            </button>
           </nav>
         </div>
       </header>
+
+      {mobileMenuOpen && (
+        <div
+          className="sw-drawer-backdrop"
+          onClick={() => setMobileMenuOpen(false)}
+          role="presentation"
+        >
+          <aside
+            className="sw-drawer-panel"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Store navigation menu"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="sw-drawer-head">
+              <div className="sw-drawer-brand">
+                <img className="sw-brand-logo" src="/radha-swami-logo.jpg" alt="Radha Swami Sweets" />
+                <div>
+                  <strong>{storeInfo?.shopName || 'Radha Swami Sweets'}</strong>
+                  <small>{storeInfo?.shopTagline || 'Making Moments'}</small>
+                </div>
+              </div>
+              <button
+                type="button"
+                className="sw-icon-close"
+                onClick={() => setMobileMenuOpen(false)}
+                aria-label="Close menu"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="sw-drawer-scroll">
+              {user ? (
+                <div className="sw-drawer-user-card">
+                  <div className="sw-drawer-user-info">
+                    {user.avatar ? (
+                      <img src={user.avatar} alt={user.name} className="sw-drawer-avatar-img" />
+                    ) : (
+                      <span className="sw-drawer-avatar">
+                        {(user.name || user.email || user.phone || 'U')[0].toUpperCase()}
+                      </span>
+                    )}
+                    <div>
+                      <strong>{user.name || 'Customer'}</strong>
+                      <span>{user.phone || user.email || 'Signed in account'}</span>
+                    </div>
+                  </div>
+                  <div className="sw-drawer-user-actions">
+                    <button
+                      type="button"
+                      className="sw-outline-orange sm"
+                      onClick={() => {
+                        setMobileMenuOpen(false);
+                        setProfileModalOpen(true);
+                      }}
+                    >
+                      <UserIcon size={14} /> Profile &amp; Orders
+                    </button>
+                    <button
+                      type="button"
+                      className="sw-drawer-logout-btn"
+                      onClick={() => {
+                        handleCustomerLogout();
+                        setMobileMenuOpen(false);
+                        notify('Signed out');
+                      }}
+                      title="Sign out"
+                    >
+                      <LogOut size={14} /> Sign Out
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  className="sw-btn-orange sw-drawer-signin-btn"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    setAuthModalOpen(true);
+                  }}
+                >
+                  <LogIn size={16} /> Sign In / Create Account
+                </button>
+              )}
+
+              <button
+                type="button"
+                className="sw-drawer-loc-card"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  setAddressModalOpen(true);
+                }}
+              >
+                <MapPin size={17} color="#FF5200" />
+                <div>
+                  <small>DELIVERY LOCATION</small>
+                  <strong>
+                    {selectedAddress
+                      ? `${selectedAddress.label} • ${selectedAddress.street}, ${selectedAddress.city}`
+                      : 'Set your delivery location'}
+                  </strong>
+                </div>
+                <span>Change</span>
+              </button>
+
+              <div className="sw-drawer-section">
+                <span className="sw-drawer-section-lbl">NAVIGATION</span>
+                <div className="sw-drawer-nav-list">
+                  <button
+                    type="button"
+                    className={`sw-drawer-nav-item ${view === 'menu' ? 'active' : ''}`}
+                    onClick={() => {
+                      handleMenuNavigation();
+                      setMobileMenuOpen(false);
+                    }}
+                  >
+                    <HomeIcon size={18} />
+                    <span>Menu &amp; Fresh Storefront</span>
+                  </button>
+                  <button
+                    type="button"
+                    className={`sw-drawer-nav-item ${view === 'track' ? 'active' : ''}`}
+                    onClick={() => {
+                      setView('track');
+                      setMobileMenuOpen(false);
+                    }}
+                  >
+                    <Compass size={18} />
+                    <span>Orders &amp; Live Tracking</span>
+                  </button>
+                  <button
+                    type="button"
+                    className={`sw-drawer-nav-item ${view === 'cart' ? 'active' : ''}`}
+                    onClick={() => {
+                      setView('cart');
+                      setMobileMenuOpen(false);
+                    }}
+                  >
+                    <ShoppingBag size={18} />
+                    <span>My Cart</span>
+                    {cartCount > 0 && (
+                      <em className="sw-drawer-badge">
+                        {cartCount} • ₹{cartTotal}
+                      </em>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    className="sw-drawer-nav-item"
+                    onClick={() => {
+                      setMobileMenuOpen(false);
+                      setHelpChatOpen(true);
+                    }}
+                  >
+                    <HelpCircle size={18} />
+                    <span>Help, Order Cancel &amp; Support</span>
+                  </button>
+                </div>
+              </div>
+
+              <div className="sw-drawer-section">
+                <span className="sw-drawer-section-lbl">MENU ITEMS &amp; CATEGORIES</span>
+                <div className="sw-drawer-cat-grid">
+                  {MIND_CATEGORIES.map((cat) => (
+                    <button
+                      type="button"
+                      key={cat.id}
+                      className={`sw-drawer-cat-btn ${selectedCategory === cat.id && view === 'menu' ? 'active' : ''}`}
+                      onClick={() => handleHamburgerCategorySelect(cat.id)}
+                    >
+                      <img src={cat.img} alt="" />
+                      <span>{cat.label}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="sw-drawer-contact">
+                <small>
+                  {storeInfo?.shopAddress ||
+                    'Shop No. 10–11, Tansen Complex, Sirmour Chowk, Rewa, Madhya Pradesh'}
+                </small>
+                <div className="sw-drawer-contact-links">
+                  {(storeInfo?.contactPhones || ['9755310549', '9630093056']).map((phone) => (
+                    <a key={phone} href={`tel:+91${phone}`}>
+                      <Phone size={13} /> {phone}
+                    </a>
+                  ))}
+                  <a
+                    href={storeInfo?.instagramUrl || 'https://www.instagram.com/radhaswamisweetsrewa/'}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    {storeInfo?.instagramHandle || '@radhaswamisweetsrewa'}
+                  </a>
+                </div>
+              </div>
+            </div>
+          </aside>
+        </div>
+      )}
 
       {view === 'menu' && (
         <section className="sw-mobile-store-overview" aria-label="Store information">
