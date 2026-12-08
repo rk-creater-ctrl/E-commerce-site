@@ -74,14 +74,15 @@ export default function ChatRequests({ showCancellations = true, showEnquiries =
     border: '1px solid #e2e8f0',
     borderRadius: 12,
     padding: 14,
-    marginBottom: 10
+    marginBottom: 10,
+    overflowWrap: 'anywhere'
   };
   const button = (background) => ({
     background,
     color: '#fff',
     border: 0,
     borderRadius: 8,
-    padding: '7px 12px',
+    padding: '8px 12px',
     margin: '6px 6px 0 0',
     cursor: 'pointer',
     fontWeight: 700

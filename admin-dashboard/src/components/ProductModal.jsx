@@ -290,22 +290,15 @@ export default function ProductModal({ product, onClose, onSave }) {
 
           <div className="field">
             <label>Product Photo (Upload File, Paste URL, or Choose Studio Photo)</label>
-            <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
+            <div className="product-photo-input-row">
               <img
                 src={form.image || '/uploads/images/kaju-katli.jpg'}
                 alt={form.name || 'Product preview'}
-                style={{
-                  width: 56,
-                  height: 56,
-                  borderRadius: 10,
-                  objectFit: 'cover',
-                  border: '1.5px solid #e2e8f0',
-                  flexShrink: 0
-                }}
+                className="product-photo-thumb"
               />
               <input
                 type="text"
-                style={{ flex: 1 }}
+                className="product-photo-url-input"
                 value={form.image}
                 onChange={(e) => setForm({ ...form, image: e.target.value })}
                 placeholder="/uploads/images/kaju-katli.jpg"

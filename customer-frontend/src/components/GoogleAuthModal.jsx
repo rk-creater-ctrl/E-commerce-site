@@ -513,7 +513,7 @@ export function CustomerLoginPage({ onSuccess }) {
 export default function GoogleAuthModal({ onClose, onSuccess }) {
   return (
     <div className="modal-overlay" onClick={onClose}>
-      <div className="auth-modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 440, borderRadius: 24 }}>
+      <div className="auth-modal sw-auth-modal-card" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 440, borderRadius: 24 }}>
         <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 4 }}>
           <button className="close-btn" onClick={onClose}><X size={18} /></button>
         </div>

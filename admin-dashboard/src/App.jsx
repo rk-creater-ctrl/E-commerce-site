@@ -1363,7 +1363,7 @@ export default function App() {
                 })}
               </div>
 
-              <div className="search-pill" style={{ minWidth: 250 }}>
+              <div className="search-pill orders-search-pill">
                 <Search size={15} color="#94A3B8" />
                 <input
                   type="text"
@@ -1396,7 +1396,7 @@ export default function App() {
                   Supports 1 Piece, Half Plate, Full Plate, 250g, 500g &amp; 1kg pricing — changes sync live to shoppers.
                 </p>
               </div>
-              <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+              <div className="panel-head-actions">
                 <div className="view-toggle-group">
                   <button
                     type="button"
@@ -1871,7 +1871,7 @@ export default function App() {
 
         {/* DELIVERY AND PAYMENT SETUP */}
         {activeTab === 'delivery' && deliveryConfig && (
-          <div style={{ display: 'grid', gap: 16, maxWidth: 760 }}>
+          <div className="delivery-settings-stack">
             <div className="panel-card">
               <h3>Delivery &amp; Payment Setup</h3>
               <p className="muted-note">
