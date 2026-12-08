@@ -107,33 +107,35 @@ export default function ChatRequests({ showCancellations = true, showEnquiries =
               </div>
               <div>Reason: {request.reason}</div>
               {request.adminNote && <div>Admin note: {request.adminNote}</div>}
-              <button
-                type="button"
-                style={button('#475569')}
-                onClick={() => showOrder(request.orderNumber)}
-              >
-                View order
-              </button>
-              {request.status === 'pending' && (
-                <>
-                  <button
-                    type="button"
-                    style={button('#15803d')}
-                    disabled={workingId === request.id}
-                    onClick={() => decide(request.id, 'approve')}
-                  >
-                    Approve &amp; cancel
-                  </button>
-                  <button
-                    type="button"
-                    style={button('#b91c1c')}
-                    disabled={workingId === request.id}
-                    onClick={() => decide(request.id, 'reject')}
-                  >
-                    Reject
-                  </button>
-                </>
-              )}
+              <div className="chat-req-actions">
+                <button
+                  type="button"
+                  style={button('#475569')}
+                  onClick={() => showOrder(request.orderNumber)}
+                >
+                  View order
+                </button>
+                {request.status === 'pending' && (
+                  <>
+                    <button
+                      type="button"
+                      style={button('#15803d')}
+                      disabled={workingId === request.id}
+                      onClick={() => decide(request.id, 'approve')}
+                    >
+                      Approve &amp; cancel
+                    </button>
+                    <button
+                      type="button"
+                      style={button('#b91c1c')}
+                      disabled={workingId === request.id}
+                      onClick={() => decide(request.id, 'reject')}
+                    >
+                      Reject
+                    </button>
+                  </>
+                )}
+              </div>
             </div>
           ))}
         </section>

@@ -29,7 +29,8 @@ import {
   Printer,
   TrendingUp,
   CreditCard,
-  ShieldCheck
+  ShieldCheck,
+  Menu as MenuIcon
 } from 'lucide-react';
 import {
   apiRequest,
@@ -126,7 +127,10 @@ export default function App() {
   const [searchQuery, setSearchQuery] = useState('');
   const [orderSearch, setOrderSearch] = useState('');
   const [productCatFilter, setProductCatFilter] = useState('All');
-  const [productViewMode, setProductViewMode] = useState('table'); // 'table' | 'grid'
+  const [productViewMode, setProductViewMode] = useState(() =>
+    typeof window !== 'undefined' && window.innerWidth <= 640 ? 'grid' : 'table'
+  ); // 'table' | 'grid'
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
   const [products, setProducts] = useState([]);
   const [orders, setOrders] = useState([]);
@@ -210,6 +214,20 @@ export default function App() {
     notificationSettingsRef.current = notificationSettings;
     safeStorage.setItem(NOTIFICATION_SETTINGS_KEY, JSON.stringify(notificationSettings));
   }, [notificationSettings]);
+
+  useEffect(() => {
+    if (!mobileNavOpen) return undefined;
+    const onKeyDown = (event) => {
+      if (event.key === 'Escape') setMobileNavOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [mobileNavOpen]);
+
+  const handleTabSelect = (tabKey) => {
+    setActiveTab(tabKey);
+    setMobileNavOpen(false);
+  };
 
   const handleLogout = useCallback(() => {
     clearAdminSession();
@@ -862,6 +880,27 @@ export default function App() {
     );
   };
 
+  const tabTitle =
+    activeTab === 'overview'
+      ? 'Store Command Center'
+      : activeTab === 'orders'
+      ? 'Live Order Pipeline & Invoices'
+      : activeTab === 'products'
+      ? 'Menu Catalog & Multi-Variant Pricing'
+      : activeTab === 'coupons'
+      ? 'Promo Coupons & Discounts'
+      : activeTab === 'analytics'
+      ? 'Revenue, Category & Sales Analytics'
+      : activeTab === 'customers'
+      ? 'Registered Customers & Top Buyers'
+      : activeTab === 'reviews'
+      ? 'Customer Ratings & Public Replies'
+      : activeTab === 'delivery'
+      ? 'Delivery & Payment Setup'
+      : activeTab === 'help'
+      ? 'Help Chat & Customer Requests'
+      : 'Customer Cancellation Requests';
+
   return (
     <div className="admin-shell">
       {toast && <div className={`floating-toast ${toast.type}`}>{toast.msg}</div>}
@@ -971,20 +1010,68 @@ export default function App() {
         </div>
       )}
 
-      {/* CRISP WHITE & ORANGE SIDEBAR */}
-      <aside className="admin-sidebar">
+      {/* TABLET & MOBILE STICKY HEADER BAR */}
+      <header className="admin-mobile-bar">
+        <div className="admin-mobile-bar-left">
+          <img className="brand-circle-img" src="/radha-swami-logo.jpg" alt="Radha Swami Sweets" />
+          <div className="admin-mobile-brand-text">
+            <strong>Radha Swami Admin</strong>
+            <span>{tabTitle}</span>
+          </div>
+        </div>
+
+        <div className="admin-mobile-bar-actions">
+          <button
+            type="button"
+            className={`admin-mobile-live-dot ${deliveryConfig.isStoreOpen ? 'open' : 'closed'}`}
+            onClick={handleQuickStoreToggle}
+            title="Toggle Accepting Orders / Paused"
+          >
+            <Power size={13} />
+            <span>{deliveryConfig.isStoreOpen ? 'Open' : 'Paused'}</span>
+          </button>
+          <button
+            type="button"
+            className="admin-hamburger-btn"
+            onClick={() => setMobileNavOpen(true)}
+            aria-label="Open admin navigation menu"
+            aria-expanded={mobileNavOpen}
+          >
+            <MenuIcon size={20} />
+          </button>
+        </div>
+      </header>
+
+      {mobileNavOpen && (
+        <div
+          className="admin-nav-backdrop"
+          onClick={() => setMobileNavOpen(false)}
+          role="presentation"
+        />
+      )}
+
+      {/* CRISP WHITE & ORANGE SIDEBAR (DRAWER ON TABLET/PHONE) */}
+      <aside className={`admin-sidebar ${mobileNavOpen ? 'drawer-open' : ''}`}>
         <div className="sidebar-brand">
           <img className="brand-circle-img" src="/radha-swami-logo.jpg" alt="Radha Swami Sweets" />
-          <div>
+          <div className="sidebar-brand-copy">
             <h2>Radha Swami Sweets</h2>
             <span>MAKING MOMENTS • ADMIN</span>
           </div>
+          <button
+            type="button"
+            className="icon-btn sidebar-drawer-close"
+            onClick={() => setMobileNavOpen(false)}
+            aria-label="Close navigation menu"
+          >
+            <X size={18} />
+          </button>
         </div>
 
         <nav className="sidebar-nav">
           <button
             className={`nav-item ${activeTab === 'overview' ? 'active' : ''}`}
-            onClick={() => setActiveTab('overview')}
+            onClick={() => handleTabSelect('overview')}
           >
             <Home size={18} />
             <span>Overview</span>
@@ -992,7 +1079,7 @@ export default function App() {
 
           <button
             className={`nav-item ${activeTab === 'orders' ? 'active' : ''}`}
-            onClick={() => setActiveTab('orders')}
+            onClick={() => handleTabSelect('orders')}
           >
             <Bell size={18} />
             <span>Live Orders</span>
@@ -1001,7 +1088,7 @@ export default function App() {
 
           <button
             className={`nav-item ${activeTab === 'products' ? 'active' : ''}`}
-            onClick={() => setActiveTab('products')}
+            onClick={() => handleTabSelect('products')}
           >
             <Package size={18} />
             <span>Products &amp; Menu</span>
@@ -1009,7 +1096,7 @@ export default function App() {
 
           <button
             className={`nav-item ${activeTab === 'coupons' ? 'active' : ''}`}
-            onClick={() => setActiveTab('coupons')}
+            onClick={() => handleTabSelect('coupons')}
           >
             <TicketPercent size={18} />
             <span>Coupons &amp; Offers</span>
@@ -1017,7 +1104,7 @@ export default function App() {
 
           <button
             className={`nav-item ${activeTab === 'analytics' ? 'active' : ''}`}
-            onClick={() => setActiveTab('analytics')}
+            onClick={() => handleTabSelect('analytics')}
           >
             <BarChart3 size={18} />
             <span>Revenue Analytics</span>
@@ -1025,7 +1112,7 @@ export default function App() {
 
           <button
             className={`nav-item ${activeTab === 'customers' ? 'active' : ''}`}
-            onClick={() => setActiveTab('customers')}
+            onClick={() => handleTabSelect('customers')}
           >
             <Users size={18} />
             <span>Customers</span>
@@ -1033,7 +1120,7 @@ export default function App() {
 
           <button
             className={`nav-item ${activeTab === 'reviews' ? 'active' : ''}`}
-            onClick={() => setActiveTab('reviews')}
+            onClick={() => handleTabSelect('reviews')}
           >
             <MessageSquare size={18} />
             <span>Customer Reviews</span>
@@ -1041,7 +1128,7 @@ export default function App() {
 
           <button
             className={`nav-item ${activeTab === 'help' ? 'active' : ''}`}
-            onClick={() => setActiveTab('help')}
+            onClick={() => handleTabSelect('help')}
           >
             <MessageSquare size={18} />
             <span>Help Requests</span>
@@ -1049,7 +1136,7 @@ export default function App() {
 
           <button
             className={`nav-item ${activeTab === 'cancellations' ? 'active' : ''}`}
-            onClick={() => setActiveTab('cancellations')}
+            onClick={() => handleTabSelect('cancellations')}
           >
             <XCircle size={18} />
             <span>Cancellation Requests</span>
@@ -1057,7 +1144,7 @@ export default function App() {
 
           <button
             className={`nav-item ${activeTab === 'delivery' ? 'active' : ''}`}
-            onClick={() => setActiveTab('delivery')}
+            onClick={() => handleTabSelect('delivery')}
           >
             <CreditCard size={18} />
             <span>Delivery &amp; Payments</span>
@@ -1084,19 +1171,8 @@ export default function App() {
       {/* MAIN ORANGE & WHITE WORKSPACE */}
       <main className="admin-main">
         <header className="admin-topbar">
-          <div>
-            <h1>
-              {activeTab === 'overview' && 'Store Command Center'}
-              {activeTab === 'orders' && 'Live Order Pipeline & Invoices'}
-              {activeTab === 'products' && 'Menu Catalog & Multi-Variant Pricing'}
-              {activeTab === 'coupons' && 'Promo Coupons & Discounts'}
-              {activeTab === 'analytics' && 'Revenue, Category & Sales Analytics'}
-              {activeTab === 'customers' && 'Registered Customers & Top Buyers'}
-              {activeTab === 'reviews' && 'Customer Ratings & Public Replies'}
-              {activeTab === 'delivery' && 'Delivery & Payment Setup'}
-              {activeTab === 'help' && 'Help Chat & Customer Requests'}
-              {activeTab === 'cancellations' && 'Customer Cancellation Requests'}
-            </h1>
+          <div className="admin-topbar-title">
+            <h1>{tabTitle}</h1>
             <p className="subtitle-bar">
               <span className="sync-dot" /> Live 2-Way Sync Active • Signed in as <strong>{user.name}</strong>
             </p>
@@ -2091,6 +2167,45 @@ export default function App() {
         {activeTab === 'help' && <ChatRequests showCancellations={false} />}
         {activeTab === 'cancellations' && <ChatRequests showEnquiries={false} />}
       </main>
+
+      {/* PHONE QUICK BOTTOM NAVIGATION */}
+      <nav className="admin-mobile-bottom-nav" aria-label="Admin mobile navigation">
+        <button
+          type="button"
+          className={`admin-mob-tab ${activeTab === 'overview' ? 'active' : ''}`}
+          onClick={() => handleTabSelect('overview')}
+        >
+          <Home size={19} />
+          <span>Overview</span>
+        </button>
+        <button
+          type="button"
+          className={`admin-mob-tab ${activeTab === 'orders' ? 'active' : ''}`}
+          onClick={() => handleTabSelect('orders')}
+        >
+          <Bell size={19} />
+          <span>Orders</span>
+          {liveOrders.length > 0 && (
+            <span className="admin-mob-badge">{liveOrders.length}</span>
+          )}
+        </button>
+        <button
+          type="button"
+          className={`admin-mob-tab ${activeTab === 'products' ? 'active' : ''}`}
+          onClick={() => handleTabSelect('products')}
+        >
+          <Package size={19} />
+          <span>Menu</span>
+        </button>
+        <button
+          type="button"
+          className={`admin-mob-tab ${mobileNavOpen ? 'active' : ''}`}
+          onClick={() => setMobileNavOpen(true)}
+        >
+          <MenuIcon size={19} />
+          <span>More</span>
+        </button>
+      </nav>
 
       {/* PRODUCT MODAL */}
       {modalOpen && (
