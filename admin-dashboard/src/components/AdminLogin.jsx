@@ -135,38 +135,38 @@ export default function AdminLogin({ onLoginSuccess }) {
         <aside className="login-hero-panel">
           <div className="login-brand-lockup">
             <img className="login-brand-mark" src={`${import.meta.env.BASE_URL}radha-swami-logo.jpg`} alt="Radha Swami Sweets" />
-            <span>Radha Swami Sweets</span>
+            <span>Radha Swami POS</span>
           </div>
-          <div className="hero-pill-tag">MAKING MOMENTS • ADMIN CONSOLE</div>
-          <h1>Manage orders &amp;<br /><span>your live menu.</span></h1>
-          <p>Bakery | Restaurant | Dairy | Snacks • Shop No. 10–11, Tansen Complex, Sirmour Chowk, Rewa.</p>
+          <div className="hero-pill-tag">OPERATIONS &amp; KITCHEN TERMINAL</div>
+          <h1>Store command<br /><span>control center.</span></h1>
+          <p>Dedicated point-of-sale, KDS ticket queue, inventory matrix &amp; billing terminal for Tansen Complex, Rewa.</p>
           <div className="hero-feature-stack">
-            <div className="hero-feat-row"><Bell size={18} /> Instant live order alerts &amp; PIN verification</div>
-            <div className="hero-feat-row"><Package size={18} /> Manage Sweets, Cakes, Dry Fruits, Bakery &amp; Dairy</div>
-            <div className="hero-feat-row"><ShieldCheck size={18} /> Password-protected store admin access</div>
+            <div className="hero-feat-row"><Bell size={18} /> Real-time KOT alerts &amp; 4-digit handover PIN</div>
+            <div className="hero-feat-row"><Package size={18} /> Multi-variant pricing &amp; live stock sync</div>
+            <div className="hero-feat-row"><ShieldCheck size={18} /> Encrypted operator workstation session</div>
           </div>
-          <p className="login-hero-footer">© {new Date().getFullYear()} Radha Swami Sweets • Making Moments</p>
+          <p className="login-hero-footer">Radha Swami Operations Suite • Workstation v2.0</p>
         </aside>
 
         <section className="login-form-panel">
           <div style={s.card}>
             <div className="login-form-heading">
-              <h2>Admin Sign In</h2>
-              <p>Enter your admin password to access the Radha Swami Sweets Admin Panel.</p>
+              <h2>Operator Sign In</h2>
+              <p>Authenticate to unlock the Radha Swami POS &amp; Order Management software.</p>
             </div>
 
             {error && <div style={s.errorBox}>{error}</div>}
 
             <form onSubmit={handleSubmit}>
               <div style={s.fieldGroup}>
-                <label htmlFor="admin-password-input" style={s.label}>Admin Password</label>
+                <label htmlFor="admin-password-input" style={s.label}>Operator Password</label>
                 <div style={s.inputWrap}>
                   <Lock size={17} style={s.iconLeft} />
                   <input
                     id="admin-password-input"
                     style={s.input}
                     type={showPass ? 'text' : 'password'}
-                    placeholder="Enter admin password"
+                    placeholder="Enter operator password"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     autoComplete="current-password"
@@ -186,14 +186,14 @@ export default function AdminLogin({ onLoginSuccess }) {
               </div>
 
               <button type="submit" style={s.submitBtn} disabled={loading}>
-                <span>{loading ? 'Signing in...' : 'Sign In to Admin Panel'}</span>
+                <span>{loading ? 'Authenticating...' : 'Unlock Operations Terminal'}</span>
                 <ArrowRight size={17} />
               </button>
             </form>
 
             <div style={s.footNote}>
               <ShieldCheck size={15} color="#FF5200" />
-              <span>Radha Swami Sweets • Partner Admin Console</span>
+              <span>Radha Swami POS • Internal Store Workstation</span>
             </div>
           </div>
         </section>

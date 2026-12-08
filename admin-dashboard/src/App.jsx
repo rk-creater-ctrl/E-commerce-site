@@ -171,6 +171,7 @@ export default function App() {
   const [notificationSettings, setNotificationSettings] = useState(loadNotificationSettings);
   const [notificationSettingsOpen, setNotificationSettingsOpen] = useState(false);
   const notificationSettingsRef = useRef(notificationSettings);
+  const commandSearchRef = useRef(null);
 
   const [couponForm, setCouponForm] = useState({
     code: '',
@@ -223,6 +224,17 @@ export default function App() {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [mobileNavOpen]);
+
+  useEffect(() => {
+    const onCommandShortcut = (event) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        commandSearchRef.current?.focus();
+      }
+    };
+    window.addEventListener('keydown', onCommandShortcut);
+    return () => window.removeEventListener('keydown', onCommandShortcut);
+  }, []);
 
   const handleTabSelect = (tabKey) => {
     setActiveTab(tabKey);
@@ -654,6 +666,17 @@ export default function App() {
         ? 'status-pill cancelled'
         : 'status-pill preparing';
 
+    const cardToneClass =
+      order.status === 'Pending'
+        ? 'ticket-new'
+        : order.status === 'Out for Delivery'
+        ? 'ticket-out'
+        : order.status === 'Delivered'
+        ? 'ticket-delivered'
+        : order.status === 'Cancelled'
+        ? 'ticket-cancelled'
+        : 'ticket-preparing';
+
     const firstImg = order.items?.[0]?.image || '/uploads/images/kaju-katli.jpg';
     const summaryTitle =
       order.items?.length === 1
@@ -661,7 +684,7 @@ export default function App() {
         : `${order.items?.[0]?.name || 'Order'} + ${Math.max(0, (order.items?.length || 1) - 1)} more items`;
 
     return (
-      <div className="live-order-card" key={order._id}>
+      <div className={`live-order-card ${cardToneClass}`} key={order._id}>
         <div className="order-card-top">
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <span className="order-id-chip">#{order.orderNumber}</span>
@@ -1050,13 +1073,13 @@ export default function App() {
         />
       )}
 
-      {/* CRISP WHITE & ORANGE SIDEBAR (DRAWER ON TABLET/PHONE) */}
+      {/* DARK OBSIDIAN OPERATIONS SIDEBAR (DRAWER ON TABLET/PHONE) */}
       <aside className={`admin-sidebar ${mobileNavOpen ? 'drawer-open' : ''}`}>
         <div className="sidebar-brand">
           <img className="brand-circle-img" src="/radha-swami-logo.jpg" alt="Radha Swami Sweets" />
           <div className="sidebar-brand-copy">
-            <h2>Radha Swami Sweets</h2>
-            <span>MAKING MOMENTS • ADMIN</span>
+            <h2>Radha Swami POS</h2>
+            <span>OPERATIONS SUITE v2.0</span>
           </div>
           <button
             type="button"
@@ -1069,11 +1092,12 @@ export default function App() {
         </div>
 
         <nav className="sidebar-nav">
+          <span className="nav-section-label">Operations</span>
           <button
             className={`nav-item ${activeTab === 'overview' ? 'active' : ''}`}
             onClick={() => handleTabSelect('overview')}
           >
-            <Home size={18} />
+            <Home size={17} />
             <span>Overview</span>
           </button>
 
@@ -1081,16 +1105,17 @@ export default function App() {
             className={`nav-item ${activeTab === 'orders' ? 'active' : ''}`}
             onClick={() => handleTabSelect('orders')}
           >
-            <Bell size={18} />
-            <span>Live Orders</span>
+            <Bell size={17} />
+            <span>Live Kitchen Queue</span>
             <span className="nav-badge">{liveOrders.length}</span>
           </button>
 
+          <span className="nav-section-label">Catalog &amp; Pricing</span>
           <button
             className={`nav-item ${activeTab === 'products' ? 'active' : ''}`}
             onClick={() => handleTabSelect('products')}
           >
-            <Package size={18} />
+            <Package size={17} />
             <span>Products &amp; Menu</span>
           </button>
 
@@ -1098,15 +1123,16 @@ export default function App() {
             className={`nav-item ${activeTab === 'coupons' ? 'active' : ''}`}
             onClick={() => handleTabSelect('coupons')}
           >
-            <TicketPercent size={18} />
+            <TicketPercent size={17} />
             <span>Coupons &amp; Offers</span>
           </button>
 
+          <span className="nav-section-label">Intelligence</span>
           <button
             className={`nav-item ${activeTab === 'analytics' ? 'active' : ''}`}
             onClick={() => handleTabSelect('analytics')}
           >
-            <BarChart3 size={18} />
+            <BarChart3 size={17} />
             <span>Revenue Analytics</span>
           </button>
 
@@ -1114,7 +1140,7 @@ export default function App() {
             className={`nav-item ${activeTab === 'customers' ? 'active' : ''}`}
             onClick={() => handleTabSelect('customers')}
           >
-            <Users size={18} />
+            <Users size={17} />
             <span>Customers</span>
           </button>
 
@@ -1122,32 +1148,34 @@ export default function App() {
             className={`nav-item ${activeTab === 'reviews' ? 'active' : ''}`}
             onClick={() => handleTabSelect('reviews')}
           >
-            <MessageSquare size={18} />
-            <span>Customer Reviews</span>
+            <MessageSquare size={17} />
+            <span>Verified Reviews</span>
           </button>
 
+          <span className="nav-section-label">Support Desk</span>
           <button
             className={`nav-item ${activeTab === 'help' ? 'active' : ''}`}
             onClick={() => handleTabSelect('help')}
           >
-            <MessageSquare size={18} />
-            <span>Help Requests</span>
+            <MessageSquare size={17} />
+            <span>Help Tickets</span>
           </button>
 
           <button
             className={`nav-item ${activeTab === 'cancellations' ? 'active' : ''}`}
             onClick={() => handleTabSelect('cancellations')}
           >
-            <XCircle size={18} />
-            <span>Cancellation Requests</span>
+            <XCircle size={17} />
+            <span>Cancellations</span>
           </button>
 
+          <span className="nav-section-label">System</span>
           <button
             className={`nav-item ${activeTab === 'delivery' ? 'active' : ''}`}
             onClick={() => handleTabSelect('delivery')}
           >
-            <CreditCard size={18} />
-            <span>Delivery &amp; Payments</span>
+            <CreditCard size={17} />
+            <span>Delivery &amp; Gateway</span>
           </button>
         </nav>
 
@@ -1157,9 +1185,9 @@ export default function App() {
           </div>
           <div className="g-meta">
             <strong>{user.name}</strong>
-            <span>{user.email}</span>
+            <span>Operator Workstation</span>
             <div className="signed-status">
-              <span className="green-dot" /> Active Admin Session
+              <span className="green-dot" /> Online
             </div>
           </div>
           <button className="logout-icon-btn" title="Sign Out" onClick={handleLogout}>
@@ -1168,13 +1196,21 @@ export default function App() {
         </div>
       </aside>
 
-      {/* MAIN ORANGE & WHITE WORKSPACE */}
+      {/* EDGE-TO-EDGE SOFTWARE WORKSPACE */}
       <main className="admin-main">
         <header className="admin-topbar">
           <div className="admin-topbar-title">
-            <h1>{tabTitle}</h1>
+            <div className="topbar-breadcrumb">
+              <span>POS</span>
+              <span>/</span>
+              <strong>{tabTitle}</strong>
+              <span className="telemetry-chip">
+                <span className="sync-dot" />
+                {storageMode === 'supabase' ? 'DB ONLINE' : 'LIVE SYNC'}
+              </span>
+            </div>
             <p className="subtitle-bar">
-              <span className="sync-dot" /> Live 2-Way Sync Active • Signed in as <strong>{user.name}</strong>
+              Radha Swami Sweets • Rewa Terminal • Operator: <strong>{user.name}</strong>
             </p>
           </div>
 
@@ -1185,22 +1221,24 @@ export default function App() {
               onClick={handleQuickStoreToggle}
               title="Click to toggle online ordering Open / Paused"
             >
-              <Power size={14} />
+              <Power size={13} />
               <span>{deliveryConfig.isStoreOpen ? 'Accepting Orders' : 'Store Paused'}</span>
             </button>
 
             <div className="search-pill">
-              <Search size={16} color="#94A3B8" />
+              <Search size={15} color="#94A3B8" />
               <input
+                ref={commandSearchRef}
                 type="text"
                 placeholder="Search items, orders..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
               />
+              <kbd className="cmd-kbd">Ctrl+K</kbd>
             </div>
 
             <button className="icon-circle-btn" onClick={loadAllData} title="Refresh Data">
-              <RefreshCw size={16} />
+              <RefreshCw size={15} />
             </button>
 
             <button
@@ -1208,7 +1246,7 @@ export default function App() {
               className="notification-settings-trigger"
               onClick={() => setNotificationSettingsOpen(true)}
             >
-              <Bell size={15} /> Alerts
+              <Bell size={14} /> Alerts
             </button>
 
             <button
@@ -1218,10 +1256,12 @@ export default function App() {
                 setModalOpen(true);
               }}
             >
-              <Plus size={16} /> Add Item
+              <Plus size={15} /> Add Item
             </button>
           </div>
         </header>
+
+        <div className="admin-workspace-body">
 
         {storageMode &&
           storageMode !== 'supabase' &&
@@ -2166,6 +2206,7 @@ export default function App() {
         )}
         {activeTab === 'help' && <ChatRequests showCancellations={false} />}
         {activeTab === 'cancellations' && <ChatRequests showEnquiries={false} />}
+        </div>
       </main>
 
       {/* PHONE QUICK BOTTOM NAVIGATION */}
