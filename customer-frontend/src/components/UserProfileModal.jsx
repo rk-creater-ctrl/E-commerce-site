@@ -273,7 +273,8 @@ export default function UserProfileModal({
                         onClose();
                       }}
                     >
-                      Track <ArrowRight size={13} />
+                      {['Delivered', 'Cancelled'].includes(order.status) ? 'Receipt' : 'Track'}{' '}
+                      <ArrowRight size={13} />
                     </button>
                   </div>
                 );

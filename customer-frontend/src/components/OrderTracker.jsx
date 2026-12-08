@@ -8,13 +8,51 @@ import {
   PackageCheck,
   MapPin,
   PhoneCall,
-  ShieldCheck
+  ShieldCheck,
+  CalendarCheck2,
+  XCircle,
+  ArrowLeft
 } from 'lucide-react';
 import { apiRequest } from '../api';
 
 const STEPS = ['Pending', 'Accepted', 'Preparing', 'Out for Delivery', 'Delivered'];
 
-export default function OrderTracker({ user, activeOrder, myOrders, onSelectOrder, onRequireAuth }) {
+function formatOrderTimestamp(rawValue) {
+  const date = rawValue ? new Date(rawValue) : null;
+  if (!date || Number.isNaN(date.getTime())) {
+    return { dateText: 'Date unavailable', timeText: '' };
+  }
+  return {
+    dateText: date.toLocaleDateString('en-IN', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric'
+    }),
+    timeText: date.toLocaleTimeString('en-IN', {
+      hour: '2-digit',
+      minute: '2-digit'
+    })
+  };
+}
+
+function getStatusTimestamp(order, targetStatus) {
+  const entries = Array.isArray(order?.statusHistory) ? order.statusHistory : [];
+  for (let i = entries.length - 1; i >= 0; i -= 1) {
+    if (entries[i]?.status === targetStatus && entries[i]?.timestamp) {
+      return entries[i].timestamp;
+    }
+  }
+  return order?.updatedAt || order?.createdAt;
+}
+
+export default function OrderTracker({
+  user,
+  activeOrder,
+  myOrders,
+  onSelectOrder,
+  onRequireAuth,
+  onBackToMenu
+}) {
   const [lookupInput, setLookupInput] = useState(activeOrder?.orderNumber || myOrders?.[0]?.orderNumber || '');
   const [tracked, setTracked] = useState(activeOrder || myOrders?.[0] || null);
   const [error, setError] = useState('');
@@ -55,7 +93,14 @@ export default function OrderTracker({ user, activeOrder, myOrders, onSelectOrde
   useEffect(() => {
     const orderNumber = tracked?.orderNumber;
     const trackingToken = tracked?.customerTrackingToken;
-    if (!orderNumber || (!trackingToken && !user)) return undefined;
+    if (
+      !orderNumber ||
+      (!trackingToken && !user) ||
+      tracked?.status === 'Delivered' ||
+      tracked?.status === 'Cancelled'
+    ) {
+      return undefined;
+    }
 
     let active = true;
     let checking = false;
@@ -120,16 +165,34 @@ export default function OrderTracker({ user, activeOrder, myOrders, onSelectOrde
     }
   };
 
+  const isCompleted = tracked?.status === 'Delivered';
+  const isCancelled = tracked?.status === 'Cancelled';
   const stepIndex = tracked ? Math.max(0, STEPS.indexOf(tracked.status)) : 0;
   // Rider position along route (12% -> 90%)
   const riderPct = [14, 30, 48, 76, 90][stepIndex] || 14;
+  const placedDt = formatOrderTimestamp(tracked?.createdAt);
+  const completedDt = formatOrderTimestamp(
+    getStatusTimestamp(tracked, isCancelled ? 'Cancelled' : 'Delivered')
+  );
 
   return (
     <div className="sw-tracker-wrap">
       <div className="sw-tracker-top-card">
         <div>
-          <h2>Live Order &amp; Delivery Tracking</h2>
-          <p>Real-time kitchen &amp; GPS delivery route synced directly with Radha Swami Sweets</p>
+          <h2>
+            {isCompleted
+              ? 'Order Completed & Receipt'
+              : isCancelled
+              ? 'Order Details'
+              : 'Live Order & Delivery Tracking'}
+          </h2>
+          <p>
+            {isCompleted
+              ? `Order #${tracked.orderNumber} was received on ${completedDt.dateText}${completedDt.timeText ? ` at ${completedDt.timeText}` : ''}.`
+              : isCancelled
+              ? `Summary for cancelled order #${tracked.orderNumber}.`
+              : 'Real-time kitchen & GPS delivery route synced directly with Radha Swami Sweets'}
+          </p>
         </div>
 
         <form className="sw-track-search" onSubmit={handleLookup}>
@@ -174,7 +237,122 @@ export default function OrderTracker({ user, activeOrder, myOrders, onSelectOrde
         </div>
       )}
 
-      {tracked && (
+      {tracked && (isCompleted || isCancelled) ? (
+        <div className={`sw-completed-card ${isCancelled ? 'cancelled' : ''}`}>
+          <div className="sw-completed-hero">
+            <div className="sw-completed-hero-left">
+              <div className="sw-completed-badge-icon">
+                {isCancelled ? <XCircle size={26} /> : <CalendarCheck2 size={26} />}
+              </div>
+              <div>
+                <span className="sw-completed-kicker">
+                  {isCancelled ? 'ORDER CANCELLED' : 'ORDER RECEIVED'}
+                </span>
+                <h3>
+                  {isCancelled ? 'Order cancelled on ' : 'Order received on '}
+                  {completedDt.dateText}
+                  {completedDt.timeText ? ` at ${completedDt.timeText}` : ''}
+                </h3>
+                <p>
+                  Order ID: <strong>#{tracked.orderNumber}</strong> • Placed on {placedDt.dateText}
+                  {placedDt.timeText ? ` at ${placedDt.timeText}` : ''}
+                </p>
+              </div>
+            </div>
+
+            <span className={`sw-completed-status-pill ${isCancelled ? 'cancelled' : ''}`}>
+              {isCancelled ? 'Cancelled' : 'Delivered'}
+            </span>
+          </div>
+
+          <div className="sw-completed-grid">
+            <div className="sw-completed-section">
+              <h4>Order #{tracked.orderNumber} Summary</h4>
+              {tracked.items?.map((it, i) => (
+                <div className="sw-track-item" key={i}>
+                  <span>{it.quantity} × {it.name} ({it.variantLabel || it.variant})</span>
+                  <strong>₹{it.lineTotal}</strong>
+                </div>
+              ))}
+
+              <div className="sw-track-totals">
+                <div><span>Item Subtotal</span><span>₹{tracked.subtotal}</span></div>
+                {tracked.discountAmount > 0 && (
+                  <div style={{ color: '#1BA672' }}>
+                    <span>Coupon ({tracked.couponCode})</span>
+                    <span>− ₹{tracked.discountAmount}</span>
+                  </div>
+                )}
+                <div><span>Delivery Fee ({tracked.distanceKm} km)</span><span>₹{tracked.deliveryCharge}</span></div>
+                {tracked.packagingCharge > 0 && (
+                  <div><span>Packaging Charge</span><span>₹{tracked.packagingCharge}</span></div>
+                )}
+                <div className="grand">
+                  <strong>Total ({tracked.paymentMethod} • {tracked.paymentStatus})</strong>
+                  <strong>₹{tracked.totalAmount}</strong>
+                </div>
+                {tracked.paymentId && (
+                  <small className="gateway-ref">
+                    <ShieldCheck size={13} /> Gateway Transaction ID: {tracked.paymentId}
+                  </small>
+                )}
+              </div>
+            </div>
+
+            <div className="sw-completed-section">
+              <h4>Order Information</h4>
+              <div className="sw-completed-meta-list">
+                <div>
+                  <span>Order ID</span>
+                  <strong>#{tracked.orderNumber}</strong>
+                </div>
+                <div>
+                  <span>{isCancelled ? 'Cancelled Date & Time' : 'Received Date & Time'}</span>
+                  <strong>
+                    {completedDt.dateText}
+                    {completedDt.timeText ? ` • ${completedDt.timeText}` : ''}
+                  </strong>
+                </div>
+                <div>
+                  <span>Order Placed</span>
+                  <strong>
+                    {placedDt.dateText}
+                    {placedDt.timeText ? ` • ${placedDt.timeText}` : ''}
+                  </strong>
+                </div>
+                <div>
+                  <span>Payment</span>
+                  <strong>{tracked.paymentMethod} ({tracked.paymentStatus})</strong>
+                </div>
+                <div>
+                  <span>{isCancelled ? 'Delivery Address' : 'Delivered Address'}</span>
+                  <strong>
+                    [{tracked.deliveryAddress?.label || 'Home'}]{' '}
+                    {tracked.deliveryAddress?.street}, {tracked.deliveryAddress?.city} -{' '}
+                    {tracked.deliveryAddress?.pincode}
+                  </strong>
+                </div>
+                {tracked.cookingInstructions && (
+                  <div>
+                    <span>Order Note</span>
+                    <strong>{tracked.cookingInstructions}</strong>
+                  </div>
+                )}
+              </div>
+
+              {onBackToMenu && (
+                <button
+                  type="button"
+                  className="sw-btn-orange sw-completed-menu-btn"
+                  onClick={onBackToMenu}
+                >
+                  <ArrowLeft size={16} /> Order Again from Menu
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      ) : tracked && (
         <div className="sw-live-map-card">
           {/* SWIGGY LIVE ROUTE MAP CANVAS */}
           <div className="sw-live-map-banner">

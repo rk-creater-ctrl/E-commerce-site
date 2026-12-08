@@ -5241,3 +5241,194 @@ body {
     font-size: 10px;
   }
 }
+
+/* ================= COMPLETED ORDER RECEIPT CARD ================= */
+.sw-completed-card {
+  background: #ffffff;
+  border: 1.5px solid #bbf7d0;
+  border-radius: 20px;
+  overflow: hidden;
+  box-shadow: 0 12px 32px rgba(27, 166, 114, 0.08);
+}
+
+.sw-completed-card.cancelled {
+  border-color: #fecaca;
+  box-shadow: 0 12px 32px rgba(220, 38, 38, 0.07);
+}
+
+.sw-completed-hero {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px;
+  padding: 22px 24px;
+  background: linear-gradient(135deg, #ecfdf5 0%, #f7fef9 55%, #ffffff 100%);
+  border-bottom: 1px solid #d1fae5;
+}
+
+.sw-completed-card.cancelled .sw-completed-hero {
+  background: linear-gradient(135deg, #fef2f2 0%, #fffafa 60%, #ffffff 100%);
+  border-bottom-color: #fecaca;
+}
+
+.sw-completed-hero-left {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  min-width: 0;
+  flex: 1;
+}
+
+.sw-completed-badge-icon {
+  width: 50px;
+  height: 50px;
+  border-radius: 15px;
+  background: #1ba672;
+  color: #ffffff;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  box-shadow: 0 8px 18px rgba(27, 166, 114, 0.25);
+}
+
+.sw-completed-card.cancelled .sw-completed-badge-icon {
+  background: #dc2626;
+  box-shadow: 0 8px 18px rgba(220, 38, 38, 0.22);
+}
+
+.sw-completed-kicker {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #15803d;
+  margin-bottom: 4px;
+}
+
+.sw-completed-card.cancelled .sw-completed-kicker {
+  color: #b91c1c;
+}
+
+.sw-completed-hero-left h3 {
+  font-size: 20px;
+  font-weight: 800;
+  color: var(--sw-dark);
+  line-height: 1.25;
+}
+
+.sw-completed-hero-left p {
+  margin-top: 4px;
+  font-size: 13px;
+  color: var(--sw-muted);
+  line-height: 1.45;
+}
+
+.sw-completed-status-pill {
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: #dcfce7;
+  color: #15803d;
+  border: 1px solid #86efac;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  flex-shrink: 0;
+}
+
+.sw-completed-status-pill.cancelled {
+  background: #fee2e2;
+  color: #b91c1c;
+  border-color: #fca5a5;
+}
+
+.sw-completed-grid {
+  display: grid;
+  grid-template-columns: 1.05fr 1fr;
+  gap: 24px;
+  padding: 24px;
+}
+
+.sw-completed-section {
+  min-width: 0;
+}
+
+.sw-completed-section h4 {
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--sw-dark);
+  margin-bottom: 12px;
+}
+
+.sw-completed-meta-list {
+  display: grid;
+  gap: 10px;
+  background: #f8fafc;
+  border: 1px solid var(--sw-border);
+  border-radius: 14px;
+  padding: 14px;
+}
+
+.sw-completed-meta-list > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  padding-bottom: 8px;
+  border-bottom: 1px dashed #e2e8f0;
+  font-size: 13px;
+}
+
+.sw-completed-meta-list > div:last-child {
+  padding-bottom: 0;
+  border-bottom: none;
+}
+
+.sw-completed-meta-list span {
+  color: var(--sw-muted);
+  flex-shrink: 0;
+}
+
+.sw-completed-meta-list strong {
+  color: var(--sw-dark);
+  text-align: right;
+  word-break: break-word;
+}
+
+.sw-completed-menu-btn {
+  margin-top: 16px;
+  width: 100%;
+}
+
+@media (max-width: 860px) {
+  .sw-completed-grid {
+    grid-template-columns: 1fr;
+    gap: 20px;
+  }
+}
+
+@media (max-width: 640px) {
+  .sw-completed-hero {
+    padding: 16px;
+  }
+  .sw-completed-badge-icon {
+    width: 42px;
+    height: 42px;
+    border-radius: 12px;
+  }
+  .sw-completed-hero-left h3 {
+    font-size: 17px;
+  }
+  .sw-completed-grid {
+    padding: 16px;
+    gap: 18px;
+  }
+  .sw-completed-meta-list > div {
+    flex-direction: column;
+    gap: 3px;
+  }
+  .sw-completed-meta-list strong {
+    text-align: left;
+  }
+}

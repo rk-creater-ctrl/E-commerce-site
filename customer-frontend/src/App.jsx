@@ -661,6 +661,7 @@ export default function App() {
             myOrders={myOrders}
             onSelectOrder={(o) => setActiveTrackedOrder(o)}
             onRequireAuth={() => setAuthModalOpen(true)}
+            onBackToMenu={() => setView('menu')}
           />
         </main>
       ) : (
