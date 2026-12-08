@@ -4,9 +4,8 @@ const fs = require('fs');
 const http = require('http');
 const express = require('express');
 const cors = require('cors');
-const mongoose = require('mongoose');
 const { initDataStore, getStorageMode } = require('./services/store');
-const SyncState = require('./models/SyncState');
+const supabase = require('./services/supabase');
 
 const authRoutes = require('./routes/authRoutes');
 const productRoutes = require('./routes/productRoutes');
@@ -23,8 +22,13 @@ const app = express();
 const server = http.createServer(app);
 
 let initPromise = null;
+let nextSchemaRetryAt = 0;
 async function ensureInitialized() {
+  if (getStorageMode() === 'supabase-schema-pending' && Date.now() >= nextSchemaRetryAt) {
+    initPromise = null;
+  }
   if (!initPromise) {
+    nextSchemaRetryAt = Date.now() + 5000;
     initPromise = initDataStore().catch((err) => {
       initPromise = null;
       throw err;
@@ -60,37 +64,55 @@ let syncVersion = 1;
 let lastSyncEvent = { event: 'init', version: 1, timestamp: Date.now() };
 const syncEventHistory = [];
 
+async function persistSyncEvent(event, ts) {
+  try {
+    const rpcResult = await supabase.rpc('bump_sync_state', {
+      p_event: event,
+      p_timestamp: ts
+    });
+    const row = Array.isArray(rpcResult) ? rpcResult[0] : rpcResult;
+    if (row && Number.isFinite(Number(row.version))) {
+      syncVersion = Number(row.version);
+      if (row.last_event) lastSyncEvent = row.last_event;
+      return;
+    }
+  } catch {
+    // Fallback if bump_sync_state RPC wasn't created or failed transiently
+  }
+
+  const current = await supabase
+    .selectOne('sync_state', { filters: ['id=eq.global'] })
+    .catch(() => null);
+  const nextVer = Math.max(syncVersion, Number(current?.version || 1) + 1);
+  const entry = { event, version: nextVer, timestamp: ts };
+  const nextEvents = [...(Array.isArray(current?.events) ? current.events : []), entry].slice(-50);
+  syncVersion = nextVer;
+  lastSyncEvent = entry;
+
+  await supabase.insert(
+    'sync_state',
+    {
+      id: 'global',
+      version: nextVer,
+      last_event: entry,
+      events: nextEvents,
+      updated_at: new Date().toISOString()
+    },
+    { upsert: true, onConflict: 'id' }
+  );
+}
+
 function broadcast(event, _payload = {}) {
+  const ts = Date.now();
   syncVersion += 1;
-  lastSyncEvent = { event, version: syncVersion, timestamp: Date.now() };
+  lastSyncEvent = { event, version: syncVersion, timestamp: ts };
   syncEventHistory.push(lastSyncEvent);
   if (syncEventHistory.length > 100) syncEventHistory.shift();
 
-  if (mongoose.connection.readyState === 1) {
-    SyncState.findByIdAndUpdate(
-      'global',
-      {
-        $inc: { version: 1 },
-        $set: { lastEvent: { event, timestamp: lastSyncEvent.timestamp } },
-        $push: { events: { $each: [{ event, timestamp: lastSyncEvent.timestamp }], $slice: -50 } }
-      },
-      { upsert: true, new: true }
-    )
-      .then((doc) => {
-        if (!doc) return;
-        const v = doc.version;
-        const ts = doc.lastEvent?.timestamp || Date.now();
-        return SyncState.updateOne(
-          { _id: 'global', version: v },
-          {
-            $set: {
-              lastEvent: { event, version: v, timestamp: ts },
-              [`events.${Math.max(0, (doc.events?.length || 1) - 1)}.version`]: v
-            }
-          }
-        );
-      })
-      .catch((err) => console.warn('SyncState update warning:', err.message));
+  if (supabase.isActive()) {
+    persistSyncEvent(event, ts).catch((err) =>
+      console.warn('SyncState update warning:', err.message)
+    );
   }
 }
 
@@ -98,18 +120,20 @@ app.set('broadcast', broadcast);
 
 app.get('/api/sync', async (req, res) => {
   const since = Number(req.query.since);
-  if (mongoose.connection.readyState === 1) {
+  if (supabase.isActive()) {
     try {
-      let state = await SyncState.findById('global').lean();
-      if (!state) {
-        state = { version: 1, lastEvent: { event: 'init', version: 1, timestamp: Date.now() }, events: [] };
-      }
+      const state =
+        (await supabase.selectOne('sync_state', { filters: ['id=eq.global'] })) || {
+          version: 1,
+          last_event: { event: 'init', version: 1, timestamp: Date.now() },
+          events: []
+        };
       const events = Number.isSafeInteger(since)
         ? (state.events || []).filter((event) => Number(event.version) > since)
         : [];
       return res.json({
-        version: state.version || 1,
-        lastEvent: state.lastEvent || { event: 'init', version: state.version || 1 },
+        version: Number(state.version || 1),
+        lastEvent: state.last_event || { event: 'init', version: Number(state.version || 1) },
         events
       });
     } catch (err) {
@@ -124,14 +148,17 @@ app.get('/api/sync', async (req, res) => {
 
 app.get('/api/health', async (_req, res) => {
   let version = syncVersion;
-  if (mongoose.connection.readyState === 1) {
-    const state = await SyncState.findById('global').lean().catch(() => null);
-    if (state?.version) version = state.version;
+  if (supabase.isActive()) {
+    const state = await supabase
+      .selectOne('sync_state', { select: 'version', filters: ['id=eq.global'] })
+      .catch(() => null);
+    if (state?.version) version = Number(state.version);
   }
   res.json({
     status: 'ok',
     service: 'Radha Swami API',
     storageMode: getStorageMode(),
+    supabase: await supabase.getStatus(),
     syncVersion: version,
     timestamp: new Date().toISOString()
   });

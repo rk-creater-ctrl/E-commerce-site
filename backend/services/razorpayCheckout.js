@@ -2,9 +2,8 @@ const os = require('os');
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
-const mongoose = require('mongoose');
 const store = require('./store');
-const CheckoutSession = require('../models/CheckoutSession');
+const supabase = require('./supabase');
 const { computeRoadDistanceKm, calculateDeliveryBreakdown } = require('./deliveryPricing');
 const { normalizeIndianPhone } = require('./whatsappNotifications');
 
@@ -14,8 +13,22 @@ const SESSIONS_FILE = process.env.VERCEL
   ? path.join(os.tmpdir(), 'radha-swami-checkout-sessions.json')
   : path.join(__dirname, '..', 'data', 'checkout-sessions.json');
 
-function isMongoReady() {
-  return mongoose.connection.readyState === 1;
+function isSupabaseReady() {
+  return supabase.isActive();
+}
+
+function rowToSession(row) {
+  if (!row) return null;
+  return {
+    gatewayOrderId: row.gateway_order_id,
+    status: row.status,
+    amountPaise: Number(row.amount_paise),
+    order: row.order_data,
+    paymentId: row.payment_id || '',
+    paymentMethod: row.payment_method || '',
+    createdOrder: row.created_order || null,
+    createdAt: row.created_at
+  };
 }
 
 function loadSessions() {
@@ -151,11 +164,11 @@ function normalizePaymentMethod(method) {
   }
 }
 
-async function razorpayRequest(path, credentials, body) {
+async function razorpayRequest(apiPath, credentials, body) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 10000);
   try {
-    const response = await fetch(`https://api.razorpay.com/v1${path}`, {
+    const response = await fetch(`https://api.razorpay.com/v1${apiPath}`, {
       method: body ? 'POST' : 'GET',
       headers: {
         Authorization: `Basic ${Buffer.from(`${credentials.keyId}:${credentials.keySecret}`).toString('base64')}`,
@@ -195,32 +208,41 @@ async function prepareOrder(checkout, authUser = null, { isCod = false } = {}) {
 
   const allowedVariants = new Set(['piece', 'full', 'half', '250g', '500g', '1kg']);
   let cachedProducts = null;
-  const normalizedItems = await Promise.all(items.map(async (item) => {
-    const quantity = Number(item.quantity);
-    if (!Number.isInteger(quantity) || quantity < 1 || quantity > 99 || !allowedVariants.has(item.variant)) {
-      throw new Error('One or more cart items are invalid.');
-    }
-    let product = item.productId ? await store.getProductById(String(item.productId)) : null;
-    if (!product && item.name) {
-      if (!cachedProducts) cachedProducts = await store.getProducts();
-      const targetName = String(item.name).trim().toLowerCase();
-      product = cachedProducts.find((p) => String(p.name || '').trim().toLowerCase() === targetName) || null;
-    }
-    const unitPrice = Number(product?.prices?.[item.variant]);
-    if (!product || !product.inStock || !Number.isFinite(unitPrice) || unitPrice <= 0) {
-      throw new Error(`"${item.name || 'This item'}" is currently unavailable. Please update your cart.`);
-    }
-    return {
-      productId: String(product._id),
-      name: product.name,
-      image: product.image || '',
-      variant: item.variant,
-      variantLabel: product.portionNotes?.[item.variant] || item.variant,
-      unitPrice,
-      quantity,
-      lineTotal: unitPrice * quantity
-    };
-  }));
+  const normalizedItems = await Promise.all(
+    items.map(async (item) => {
+      const quantity = Number(item.quantity);
+      if (
+        !Number.isInteger(quantity) ||
+        quantity < 1 ||
+        quantity > 99 ||
+        !allowedVariants.has(item.variant)
+      ) {
+        throw new Error('One or more cart items are invalid.');
+      }
+      let product = item.productId ? await store.getProductById(String(item.productId)) : null;
+      if (!product && item.name) {
+        if (!cachedProducts) cachedProducts = await store.getProducts();
+        const targetName = String(item.name).trim().toLowerCase();
+        product =
+          cachedProducts.find((p) => String(p.name || '').trim().toLowerCase() === targetName) ||
+          null;
+      }
+      const unitPrice = Number(product?.prices?.[item.variant]);
+      if (!product || !product.inStock || !Number.isFinite(unitPrice) || unitPrice <= 0) {
+        throw new Error(`"${item.name || 'This item'}" is currently unavailable. Please update your cart.`);
+      }
+      return {
+        productId: String(product._id),
+        name: product.name,
+        image: product.image || '',
+        variant: item.variant,
+        variantLabel: product.portionNotes?.[item.variant] || item.variant,
+        unitPrice,
+        quantity,
+        lineTotal: unitPrice * quantity
+      };
+    })
+  );
 
   const subtotal = normalizedItems.reduce((sum, item) => sum + item.lineTotal, 0);
   let discountAmount = 0;
@@ -253,8 +275,8 @@ async function prepareOrder(checkout, authUser = null, { isCod = false } = {}) {
     longitude <= 180;
   const distanceKm = hasCoordinates
     ? computeRoadDistanceKm(
-        Number(deliveryConfig.shopLat || 24.5362),
-        Number(deliveryConfig.shopLng || 81.3037),
+        Number(deliveryConfig.shopLat || 24.5315),
+        Number(deliveryConfig.shopLng || 81.2942),
         latitude,
         longitude
       )
@@ -263,7 +285,9 @@ async function prepareOrder(checkout, authUser = null, { isCod = false } = {}) {
     throw new Error('Please select a valid delivery location.');
   }
   if (distanceKm > Number(deliveryConfig.maxDeliveryDistanceKm || 25)) {
-    throw new Error(`This address is outside our ${deliveryConfig.maxDeliveryDistanceKm} km delivery zone.`);
+    throw new Error(
+      `This address is outside our ${deliveryConfig.maxDeliveryDistanceKm} km delivery zone.`
+    );
   }
 
   const { deliveryCharge, packagingCharge, etaMinutes } = calculateDeliveryBreakdown(
@@ -346,15 +370,16 @@ async function createRazorpayOrder(checkout, authUser = null) {
     throw new Error('Razorpay returned an order with an unexpected amount or currency.');
   }
 
-  if (isMongoReady()) {
-    await CheckoutSession.create({
-      gatewayOrderId: razorpayOrder.id,
+  if (isSupabaseReady()) {
+    await supabase.insert('checkout_sessions', {
+      gateway_order_id: razorpayOrder.id,
       status: 'created',
-      amountPaise: totalPaise,
-      order,
-      paymentId: '',
-      paymentMethod: '',
-      createdOrder: null
+      amount_paise: totalPaise,
+      order_data: order,
+      payment_id: '',
+      payment_method: '',
+      created_order: null,
+      created_at: new Date().toISOString()
     });
   } else {
     pruneSessions();
@@ -381,8 +406,11 @@ async function createRazorpayOrder(checkout, authUser = null) {
 async function verifyRazorpayPayment({ orderId, paymentId, signature }) {
   const credentials = getCredentials();
   let session;
-  if (isMongoReady()) {
-    session = await CheckoutSession.findOne({ gatewayOrderId: orderId }).lean();
+  if (isSupabaseReady()) {
+    const row = await supabase.selectOne('checkout_sessions', {
+      filters: [`gateway_order_id=eq.${supabase.encodeFilterValue(orderId)}`]
+    });
+    session = rowToSession(row);
   } else {
     pruneSessions();
     session = checkoutSessions.get(orderId);
@@ -414,10 +442,11 @@ async function verifyRazorpayPayment({ orderId, paymentId, signature }) {
   }
 
   const method = normalizePaymentMethod(payment.method);
-  if (isMongoReady()) {
-    await CheckoutSession.updateOne(
-      { gatewayOrderId: orderId },
-      { $set: { status: 'verified', paymentId, paymentMethod: method } }
+  if (isSupabaseReady()) {
+    await supabase.patch(
+      'checkout_sessions',
+      [`gateway_order_id=eq.${supabase.encodeFilterValue(orderId)}`],
+      { status: 'verified', payment_id: paymentId, payment_method: method }
     );
   } else {
     session.status = 'verified';
@@ -429,15 +458,27 @@ async function verifyRazorpayPayment({ orderId, paymentId, signature }) {
 }
 
 async function claimVerifiedCheckout(orderId, paymentId) {
-  if (isMongoReady()) {
-    const existing = await CheckoutSession.findOne({ gatewayOrderId: orderId, paymentId }).lean();
+  if (isSupabaseReady()) {
+    const existingRow = await supabase.selectOne('checkout_sessions', {
+      filters: [
+        `gateway_order_id=eq.${supabase.encodeFilterValue(orderId)}`,
+        `payment_id=eq.${supabase.encodeFilterValue(paymentId)}`
+      ]
+    });
+    const existing = rowToSession(existingRow);
     if (!existing) return null;
     if (existing.status === 'consumed') return { createdOrder: existing.createdOrder };
-    const claimed = await CheckoutSession.findOneAndUpdate(
-      { gatewayOrderId: orderId, paymentId, status: 'verified' },
-      { $set: { status: 'processing' } },
-      { new: true }
-    ).lean();
+
+    const claimedRows = await supabase.patch(
+      'checkout_sessions',
+      [
+        `gateway_order_id=eq.${supabase.encodeFilterValue(orderId)}`,
+        `payment_id=eq.${supabase.encodeFilterValue(paymentId)}`,
+        'status=eq.verified'
+      ],
+      { status: 'processing' }
+    );
+    const claimed = rowToSession(claimedRows[0]);
     if (!claimed) return null;
     return {
       order: claimed.order,
@@ -459,10 +500,14 @@ async function claimVerifiedCheckout(orderId, paymentId) {
 }
 
 async function releaseCheckoutClaim(orderId) {
-  if (isMongoReady()) {
-    await CheckoutSession.updateOne(
-      { gatewayOrderId: orderId, status: 'processing' },
-      { $set: { status: 'verified' } }
+  if (isSupabaseReady()) {
+    await supabase.patch(
+      'checkout_sessions',
+      [
+        `gateway_order_id=eq.${supabase.encodeFilterValue(orderId)}`,
+        'status=eq.processing'
+      ],
+      { status: 'verified' }
     );
     return;
   }
@@ -474,10 +519,14 @@ async function releaseCheckoutClaim(orderId) {
 }
 
 async function markCheckoutConsumed(orderId, createdOrder) {
-  if (isMongoReady()) {
-    await CheckoutSession.updateOne(
-      { gatewayOrderId: orderId, status: 'processing' },
-      { $set: { status: 'consumed', createdOrder } }
+  if (isSupabaseReady()) {
+    await supabase.patch(
+      'checkout_sessions',
+      [
+        `gateway_order_id=eq.${supabase.encodeFilterValue(orderId)}`,
+        'status=eq.processing'
+      ],
+      { status: 'consumed', created_order: createdOrder }
     );
     return;
   }

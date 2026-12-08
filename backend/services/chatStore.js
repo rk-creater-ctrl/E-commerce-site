@@ -1,10 +1,9 @@
-// JSON-file store for cancellation requests and enquiries, with MongoDB sync for serverless deployments.
+// JSON-file store for cancellation requests and enquiries, with Supabase sync for serverless deployments.
 const os = require('os');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const mongoose = require('mongoose');
-const ChatData = require('../models/ChatData');
+const supabase = require('./supabase');
 
 const FILE = () =>
   process.env.CHAT_DATA_FILE ||
@@ -12,42 +11,45 @@ const FILE = () =>
     ? path.join(os.tmpdir(), 'radha-swami-chat.json')
     : path.join(__dirname, '..', 'data', 'chat.json'));
 
-let mongoCache = null;
+let dbCache = null;
 
-function isMongoReady() {
-  return !process.env.CHAT_DATA_FILE && mongoose.connection.readyState === 1;
+function isSupabaseReady() {
+  return !process.env.CHAT_DATA_FILE && supabase.isActive();
 }
 
-async function syncFromMongo() {
-  if (!isMongoReady()) return;
-  let doc = await ChatData.findById('default').lean();
-  if (!doc) {
-    doc = await ChatData.create({ _id: 'default', cancellations: [], enquiries: [] });
-    doc = doc.toObject();
+async function syncFromDb() {
+  if (!isSupabaseReady()) return;
+  let row = await supabase.selectOne('chat_data', { filters: ['id=eq.default'] });
+  if (!row) {
+    row = await supabase.insert(
+      'chat_data',
+      { id: 'default', cancellations: [], enquiries: [], updated_at: new Date().toISOString() },
+      { upsert: true, onConflict: 'id' }
+    );
   }
-  mongoCache = {
-    cancellations: Array.isArray(doc.cancellations) ? doc.cancellations : [],
-    enquiries: Array.isArray(doc.enquiries) ? doc.enquiries : []
+  dbCache = {
+    cancellations: Array.isArray(row?.cancellations) ? row.cancellations : [],
+    enquiries: Array.isArray(row?.enquiries) ? row.enquiries : []
   };
 }
 
-async function flushToMongo() {
-  if (!isMongoReady() || !mongoCache) return;
-  await ChatData.findByIdAndUpdate(
-    'default',
+async function flushToDb() {
+  if (!isSupabaseReady() || !dbCache) return;
+  await supabase.insert(
+    'chat_data',
     {
-      $set: {
-        cancellations: mongoCache.cancellations,
-        enquiries: mongoCache.enquiries
-      }
+      id: 'default',
+      cancellations: dbCache.cancellations,
+      enquiries: dbCache.enquiries,
+      updated_at: new Date().toISOString()
     },
-    { upsert: true }
+    { upsert: true, onConflict: 'id' }
   );
 }
 
 function load() {
-  if (isMongoReady() && mongoCache) {
-    return mongoCache;
+  if (isSupabaseReady() && dbCache) {
+    return dbCache;
   }
 
   let contents;
@@ -71,9 +73,9 @@ function load() {
 }
 
 function save(data) {
-  if (isMongoReady()) {
-    mongoCache = data;
-    flushToMongo().catch((err) => console.warn('Chat Mongo flush warning:', err.message));
+  if (isSupabaseReady()) {
+    dbCache = data;
+    flushToDb().catch((err) => console.warn('Chat Supabase flush warning:', err.message));
     return;
   }
   fs.mkdirSync(path.dirname(FILE()), { recursive: true });
@@ -135,8 +137,8 @@ function updateEnquiry(id, patch) {
 }
 
 module.exports = {
-  syncFromMongo,
-  flushToMongo,
+  syncFromDb,
+  flushToDb,
   addCancellation,
   latestCancellation,
   listCancellations,

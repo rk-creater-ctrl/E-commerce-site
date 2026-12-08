@@ -1148,12 +1148,24 @@ export default function App() {
         </header>
 
         {storageMode &&
-          storageMode !== 'mongodb' &&
-          typeof window !== 'undefined' &&
-          !['localhost', '127.0.0.1'].includes(window.location.hostname) && (
+          storageMode !== 'supabase' &&
+          (storageMode === 'supabase-schema-pending' ||
+            (typeof window !== 'undefined' &&
+              !['localhost', '127.0.0.1'].includes(window.location.hostname))) && (
             <div className="admin-db-warning" role="alert">
-              <strong>⚠️ Temporary Cloud Storage Mode ({storageMode}):</strong>{' '}
-              <code>MONGO_URI</code> is not connected on this server, so customer orders and history do not persist across serverless requests. Add your MongoDB Atlas <code>MONGO_URI</code> in Vercel → Project Settings → Environment Variables and redeploy.
+              {storageMode === 'supabase-schema-pending' ? (
+                <>
+                  <strong>⚠️ Supabase Tables Not Created Yet:</strong>{' '}
+                  Your server is connected to Supabase, but tables are missing. Copy{' '}
+                  <code>backend/supabase/schema.sql</code> and run it once inside{' '}
+                  <strong>Supabase Dashboard → SQL Editor</strong> to store all orders, user history &amp; live stages in Supabase.
+                </>
+              ) : (
+                <>
+                  <strong>⚠️ Temporary Cloud Storage Mode ({storageMode}):</strong>{' '}
+                  <code>SUPABASE_URL</code> / <code>SUPABASE_SECRET_KEY</code> are not configured on this server, so customer orders and history do not persist across serverless requests. Add your Supabase environment variables in Vercel → Project Settings → Environment Variables and redeploy.
+                </>
+              )}
             </div>
           )}
 

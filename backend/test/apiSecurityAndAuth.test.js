@@ -8,7 +8,8 @@ const express = require('express');
 
 const tempDbFile = path.join(os.tmpdir(), `radha-swami-test-${Date.now()}.json`);
 process.env.DB_DATA_FILE = tempDbFile;
-process.env.MONGO_URI = 'mongodb://127.0.0.1:1/nonexistent_test_db';
+process.env.SUPABASE_URL = '';
+process.env.SUPABASE_SECRET_KEY = '';
 process.env.JWT_SECRET = 'test_jwt_secret_1234567890';
 
 const store = require('../services/store');

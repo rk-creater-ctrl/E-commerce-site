@@ -1,6 +1,6 @@
 # Radha Swami — Full-Stack E-Commerce Ordering System
 
-Complete separated full-stack e-commerce ordering platform for a Sweets & Snacks shop built with **React**, **Node.js**, **Express**, **MongoDB (Mongoose)**, and **Socket.IO + SSE Real-Time Sync**.
+Complete separated full-stack e-commerce ordering platform for **Radha Swami Sweets** (`Making Moments`) built with **React**, **Node.js**, **Express**, **Supabase (PostgreSQL REST)**, and **2-Way Live Sync**.
 
 ---
 
@@ -9,14 +9,15 @@ Complete separated full-stack e-commerce ordering platform for a Sweets & Snacks
 ```text
 /home/user
 ├── admin-dashboard-design.png   # High-res UI design mockup of the Admin Dashboard
-├── backend/                     # Node.js + Express + MongoDB (Mongoose) + Real-Time Server (Port 5000)
-│   ├── models/                  # Mongoose Schemas: User, Product, Coupon, Order, Review, DeliveryConfig
-│   ├── routes/                  # Modular REST API routes (auth, products, coupons, orders, reviews, delivery, analytics)
-│   ├── services/store.js        # MongoDB repository + automatic persistent JSON fallback when MONGO_URI is offline
+├── backend/                     # Node.js + Express + Supabase PostgreSQL API Server (Port 5000)
+│   ├── supabase/schema.sql      # Complete PostgreSQL schema + RLS + bump_sync_state RPC for Supabase
+│   ├── routes/                  # Modular REST API routes (auth, products, coupons, orders, reviews, delivery, analytics, chat)
+│   ├── services/supabase.js     # Zero-dependency Supabase PostgREST server client
+│   ├── services/store.js        # Supabase repository + local JSON fallback when offline/isolated testing
 │   ├── middleware/auth.js       # Google OAuth + JWT authentication & admin role guard
-│   ├── data/seedData.js         # Initial Sweets & Snacks catalog, coupons, orders & reviews
+│   ├── data/seedData.js         # Initial catalog across 10 categories, coupons & store config
 │   ├── public/images/           # Studio product food photography
-│   └── server.js                # Express + Socket.IO + SSE (/api/stream) entrypoint
+│   └── server.js                # Express entrypoint + /api/sync & /api/health
 ├── admin-dashboard/             # Separate React + Vite Admin Dashboard App (Port 5174)
 │   └── src/                     # Overview, Live Incoming Orders, Products CRUD, Coupons, Revenue Chart, Reviews, Delivery Rules
 └── customer-frontend/           # Separate React + Vite Customer Storefront App (Port 5173)
@@ -74,7 +75,8 @@ Complete separated full-stack e-commerce ordering platform for a Sweets & Snacks
 ### 1. Backend (`Port 5000`)
 ```bash
 cd backend
-cp .env.example .env   # Set MONGO_URI (MongoDB Atlas or local mongod) & GOOGLE_CLIENT_ID
+cp .env.example .env   # Set SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, SUPABASE_SECRET_KEY & JWT_SECRET
+# Run backend/supabase/schema.sql once in Supabase Dashboard -> SQL Editor
 npm install
 npm run dev
 ```

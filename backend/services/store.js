@@ -2,14 +2,8 @@ const os = require('os');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const mongoose = require('mongoose');
 
-const User = require('../models/User');
-const Product = require('../models/Product');
-const Coupon = require('../models/Coupon');
-const Order = require('../models/Order');
-const Review = require('../models/Review');
-const DeliveryConfig = require('../models/DeliveryConfig');
+const supabase = require('./supabase');
 const { normalizeIndianPhone } = require('./whatsappNotifications');
 const { calculateDeliveryBreakdown } = require('./deliveryPricing');
 const { createSeedData, makeId } = require('../data/seedData');
@@ -20,28 +14,40 @@ const DB_FILE =
     ? path.join(os.tmpdir(), 'radha-swami-database.json')
     : path.join(__dirname, '..', 'data', 'database.json'));
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const PRODUCT_CATEGORIES = [
+  'Sweets',
+  'Cakes',
+  'Dry Fruits',
+  'Gift Hampers',
+  'Namkeen',
+  'Cookies',
+  'Breads',
+  'Rusks',
+  'Kulfi',
+  'Ice Cream'
+];
 
-let useMongo = false;
+let useSupabase = false;
+let schemaPending = false;
 let memoryDb = null;
 
-function phoneLookupPattern(phone) {
-  const digitsPattern = phone.split('').join('\\D*');
-  return new RegExp(`^(?:\\+?91\\D*)?0?${digitsPattern}\\D*$`);
+function quoteFilterVal(val) {
+  return `"${String(val).replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
 }
 
 function findMemoryUserByEmail(email) {
   const cleanEmail = String(email || '').trim().toLowerCase();
   if (!cleanEmail) return null;
-  return memoryDb.users.find(
-    (user) => String(user.email || '').trim().toLowerCase() === cleanEmail
-  ) || null;
+  return (
+    memoryDb.users.find(
+      (user) => String(user.email || '').trim().toLowerCase() === cleanEmail
+    ) || null
+  );
 }
 
 function findMemoryUsersByPhone(phone) {
   if (!phone) return [];
-  return memoryDb.users.filter(
-    (user) => normalizeIndianPhone(user.phone) === phone
-  );
+  return memoryDb.users.filter((user) => normalizeIndianPhone(user.phone) === phone);
 }
 
 function findMemoryUserByPhone(phone) {
@@ -58,23 +64,6 @@ function customerIdentityKey(email, phone, fallbackId) {
   const cleanPhone = normalizeIndianPhone(phone);
   if (cleanPhone) return `phone:${cleanPhone}`;
   return `email:${cleanEmail || fallbackId || 'unknown'}`;
-}
-
-async function ensureUserEmailIndex() {
-  let indexes = [];
-  try {
-    indexes = await User.collection.indexes();
-  } catch (err) {
-    if (err.code !== 26 && err.codeName !== 'NamespaceNotFound') throw err;
-  }
-
-  const emailIndex = indexes.find((index) => index.key?.email === 1);
-  if (emailIndex?.unique && emailIndex.sparse) return;
-  if (emailIndex) await User.collection.dropIndex(emailIndex.name);
-  await User.collection.createIndex(
-    { email: 1 },
-    { unique: true, sparse: true, name: 'email_1' }
-  );
 }
 
 function saveLocalDb() {
@@ -153,136 +142,385 @@ function loadLocalDb() {
   saveLocalDb();
 }
 
-async function migrateMongoToV3() {
+// ---------- ROW MAPPERS (SUPABASE <-> APP OBJECTS) ----------
+function normalizePrices(prices = {}) {
+  return {
+    piece: prices?.piece ? Number(prices.piece) : null,
+    full: prices?.full ? Number(prices.full) : null,
+    half: prices?.half ? Number(prices.half) : null,
+    '250g': prices?.['250g'] ? Number(prices['250g']) : null,
+    '500g': prices?.['500g'] ? Number(prices['500g']) : null,
+    '1kg': prices?.['1kg'] ? Number(prices['1kg']) : null
+  };
+}
+
+function rowToProduct(row) {
+  if (!row) return null;
+  return {
+    _id: row.id,
+    name: row.name,
+    category: row.category,
+    description: row.description,
+    image: row.image,
+    badge: row.badge || '',
+    inStock: Boolean(row.in_stock),
+    isVeg: row.is_veg !== false,
+    prepTimeMins: Number(row.prep_time_mins ?? 15),
+    prices: normalizePrices(row.prices),
+    portionNotes: {
+      piece: row.portion_notes?.piece ?? '1 Piece (Single Pc)',
+      full: row.portion_notes?.full ?? 'Full Plate',
+      half: row.portion_notes?.half ?? 'Half Plate'
+    },
+    rating: Number(row.rating ?? 4.8),
+    reviewCount: Number(row.review_count ?? 0),
+    createdAt: row.created_at,
+    updatedAt: row.updated_at
+  };
+}
+
+function productToRow(p, isNew = false) {
+  const now = new Date().toISOString();
+  const row = {
+    ...(p._id || p.id ? { id: String(p._id || p.id) } : { id: makeId() }),
+    name: String(p.name || '').trim(),
+    category: PRODUCT_CATEGORIES.includes(p.category) ? p.category : 'Sweets',
+    description: String(p.description || ''),
+    image: String(p.image || '/uploads/images/kaju-katli.jpg'),
+    badge: String(p.badge || ''),
+    in_stock: p.inStock !== undefined ? Boolean(p.inStock) : true,
+    is_veg: p.isVeg !== undefined ? Boolean(p.isVeg) : true,
+    prep_time_mins: Number(p.prepTimeMins) || 15,
+    prices: normalizePrices(p.prices),
+    portion_notes: {
+      piece: p.portionNotes?.piece || '1 Piece (Single Pc)',
+      full: p.portionNotes?.full || 'Full Plate',
+      half: p.portionNotes?.half || 'Half Plate'
+    },
+    rating: p.rating !== undefined ? Number(p.rating) : 4.8,
+    review_count: p.reviewCount !== undefined ? Number(p.reviewCount) : 0,
+    updated_at: now
+  };
+  if (isNew) {
+    row.created_at = p.createdAt || now;
+  }
+  return row;
+}
+
+function rowToCoupon(row) {
+  if (!row) return null;
+  return {
+    _id: row.id,
+    code: row.code,
+    discountType: row.discount_type,
+    discountValue: Number(row.discount_value),
+    minOrderAmount: Number(row.min_order_amount || 0),
+    maxDiscount: row.max_discount !== null && row.max_discount !== undefined ? Number(row.max_discount) : null,
+    description: row.description || '',
+    validUntil: row.valid_until,
+    isActive: Boolean(row.is_active),
+    usageCount: Number(row.usage_count || 0),
+    createdAt: row.created_at,
+    updatedAt: row.updated_at
+  };
+}
+
+function rowToDeliveryConfig(row) {
+  if (!row) return null;
+  return {
+    _id: row.id,
+    shopName: row.shop_name,
+    shopTagline: row.shop_tagline,
+    shopCategory: row.shop_category,
+    shopAddress: row.shop_address,
+    contactPhones: Array.isArray(row.contact_phones) ? row.contact_phones : ['9755310549', '9630093056'],
+    instagramHandle: row.instagram_handle,
+    instagramUrl: row.instagram_url,
+    shopLat: Number(row.shop_lat),
+    shopLng: Number(row.shop_lng),
+    isStoreOpen: Boolean(row.is_store_open),
+    cashOnDeliveryEnabled: row.cash_on_delivery_enabled !== false,
+    baseDistanceKm: Number(row.base_distance_km),
+    baseFee: Number(row.base_fee),
+    perKmFee: Number(row.per_km_fee),
+    packagingCharge: Number(row.packaging_charge || 0),
+    freeDeliveryEnabled: Boolean(row.free_delivery_enabled),
+    freeDeliveryMinOrder: Number(row.free_delivery_min_order),
+    maxDeliveryDistanceKm: Number(row.max_delivery_distance_km),
+    brandV3Migrated: Boolean(row.brand_v3_migrated),
+    adminPasswordHash: row.admin_password_hash || '',
+    adminPasswordSalt: row.admin_password_salt || '',
+    updatedAt: row.updated_at
+  };
+}
+
+function rowToUser(row) {
+  if (!row) return null;
+  return {
+    _id: row.id,
+    name: row.name,
+    ...(row.email ? { email: row.email } : {}),
+    passwordHash: row.password_hash || '',
+    passwordSalt: row.password_salt || '',
+    avatar: row.avatar || '',
+    googleId: row.google_id || '',
+    role: row.role || 'customer',
+    phone: row.phone || '',
+    savedAddress: row.saved_address || {
+      street: '',
+      landmark: '',
+      city: 'Rewa',
+      pincode: '486001',
+      distanceKm: 3.5
+    },
+    createdAt: row.created_at,
+    updatedAt: row.updated_at
+  };
+}
+
+function rowToOrder(row) {
+  if (!row) return null;
+  return {
+    _id: row.id,
+    orderNumber: row.order_number,
+    user: row.user_data || {},
+    items: Array.isArray(row.items) ? row.items : [],
+    subtotal: Number(row.subtotal),
+    couponCode: row.coupon_code || '',
+    discountAmount: Number(row.discount_amount || 0),
+    distanceKm: Number(row.distance_km),
+    deliveryCharge: Number(row.delivery_charge),
+    packagingCharge: Number(row.packaging_charge || 0),
+    totalAmount: Number(row.total_amount),
+    cookingInstructions: row.cooking_instructions || '',
+    noContactDelivery: Boolean(row.no_contact_delivery),
+    whatsappOptIn: Boolean(row.whatsapp_opt_in),
+    deliveryAgentPhone: row.delivery_agent_phone || '',
+    deliveryOtp: row.delivery_otp || '',
+    deliveryOtpVerified: Boolean(row.delivery_otp_verified),
+    trackingToken: row.tracking_token || '',
+    whatsappNotificationStatus: row.whatsapp_notification_status || 'not_requested',
+    whatsappNotificationSentFor: row.whatsapp_notification_sent_for || '',
+    deliveryAddress: row.delivery_address || {},
+    paymentMethod: row.payment_method,
+    paymentStatus: row.payment_status,
+    paymentId: row.payment_id || '',
+    gatewayOrderId: row.gateway_order_id || '',
+    status: row.status,
+    statusHistory: Array.isArray(row.status_history) ? row.status_history : [],
+    estimatedMinutes: Number(row.estimated_minutes ?? 28),
+    createdAt: row.created_at,
+    updatedAt: row.updated_at
+  };
+}
+
+function rowToReview(row) {
+  if (!row) return null;
+  return {
+    _id: row.id,
+    productId: row.product_id,
+    productName: row.product_name,
+    orderNumber: row.order_number || '',
+    userName: row.user_name,
+    userEmail: row.user_email || '',
+    userAvatar: row.user_avatar || '',
+    rating: Number(row.rating),
+    comment: row.comment,
+    adminReply: row.admin_reply || '',
+    createdAt: row.created_at,
+    updatedAt: row.updated_at
+  };
+}
+
+// ---------- SEEDING & INITIALIZATION ----------
+async function ensureSupabaseSeeded() {
   const seed = createSeedData();
-  const rawCfg = await DeliveryConfig.collection.findOne({});
-  if (!rawCfg) {
-    await DeliveryConfig.create((({ _id, ...rest }) => rest)(seed.deliveryConfig));
-    return;
+  const existingProducts = await supabase.select('products', { select: 'id,category' });
+  if (existingProducts.length === 0) {
+    await supabase.insert(
+      'products',
+      seed.products.map((p) => productToRow(p, true)),
+      { upsert: true, onConflict: 'id' }
+    );
+    await supabase.insert(
+      'coupons',
+      seed.coupons.map((c) => ({
+        id: String(c._id),
+        code: c.code,
+        discount_type: c.discountType,
+        discount_value: Number(c.discountValue),
+        min_order_amount: Number(c.minOrderAmount || 0),
+        max_discount: c.maxDiscount ?? null,
+        description: c.description || '',
+        valid_until: c.validUntil,
+        is_active: c.isActive !== false,
+        usage_count: Number(c.usageCount || 0),
+        created_at: c.createdAt,
+        updated_at: c.updatedAt
+      })),
+      { upsert: true, onConflict: 'id' }
+    );
+    console.log('🌱 Seeded Supabase with initial Radha Swami Sweets catalog & coupons.');
+  } else {
+    const existingCats = new Set(existingProducts.map((p) => p.category));
+    const missing = seed.products.filter((p) => !existingCats.has(p.category));
+    if (missing.length) {
+      await supabase.insert(
+        'products',
+        missing.map((p) => productToRow(p, true)),
+        { upsert: true, onConflict: 'id' }
+      );
+    }
   }
 
-  const needsBrandUpdate =
-    !rawCfg.brandV3Migrated ||
-    !rawCfg.shopName ||
-    rawCfg.shopName === 'Radha Swami' ||
-    !rawCfg.shopAddress ||
-    rawCfg.shopAddress === 'Station Road, Civil Lines, Main Market';
-
-  if (needsBrandUpdate) {
-    await DeliveryConfig.collection.updateOne(
-      { _id: rawCfg._id },
+  const existingCfg = await supabase.selectOne('delivery_config', {
+    filters: ['id=eq.default']
+  });
+  if (!existingCfg) {
+    const cfg = seed.deliveryConfig;
+    await supabase.insert(
+      'delivery_config',
       {
-        $set: {
-          shopName:
-            !rawCfg.shopName || rawCfg.shopName === 'Radha Swami'
-              ? 'Radha Swami Sweets'
-              : rawCfg.shopName,
-          shopAddress:
-            !rawCfg.shopAddress || rawCfg.shopAddress === 'Station Road, Civil Lines, Main Market'
-              ? seed.deliveryConfig.shopAddress
-              : rawCfg.shopAddress,
-          shopTagline: rawCfg.shopTagline || seed.deliveryConfig.shopTagline,
-          shopCategory: rawCfg.shopCategory || seed.deliveryConfig.shopCategory,
-          contactPhones:
-            Array.isArray(rawCfg.contactPhones) && rawCfg.contactPhones.length
-              ? rawCfg.contactPhones
-              : seed.deliveryConfig.contactPhones,
-          instagramHandle: rawCfg.instagramHandle || seed.deliveryConfig.instagramHandle,
-          instagramUrl: rawCfg.instagramUrl || seed.deliveryConfig.instagramUrl,
-          shopLat:
-            rawCfg.shopLat && rawCfg.shopLat !== 24.5362
-              ? rawCfg.shopLat
-              : seed.deliveryConfig.shopLat,
-          shopLng:
-            rawCfg.shopLng && rawCfg.shopLng !== 81.3037
-              ? rawCfg.shopLng
-              : seed.deliveryConfig.shopLng,
-          brandV3Migrated: true
-        }
-      }
+        id: 'default',
+        shop_name: cfg.shopName,
+        shop_tagline: cfg.shopTagline,
+        shop_category: cfg.shopCategory,
+        shop_address: cfg.shopAddress,
+        contact_phones: cfg.contactPhones,
+        instagram_handle: cfg.instagramHandle,
+        instagram_url: cfg.instagramUrl,
+        shop_lat: cfg.shopLat,
+        shop_lng: cfg.shopLng,
+        is_store_open: cfg.isStoreOpen,
+        cash_on_delivery_enabled: cfg.cashOnDeliveryEnabled,
+        base_distance_km: cfg.baseDistanceKm,
+        base_fee: cfg.baseFee,
+        per_km_fee: cfg.perKmFee,
+        packaging_charge: cfg.packagingCharge,
+        free_delivery_enabled: cfg.freeDeliveryEnabled,
+        free_delivery_min_order: cfg.freeDeliveryMinOrder,
+        max_delivery_distance_km: cfg.maxDeliveryDistanceKm,
+        brand_v3_migrated: true,
+        admin_password_hash: '',
+        admin_password_salt: '',
+        updated_at: new Date().toISOString()
+      },
+      { upsert: true, onConflict: 'id' }
     );
   }
 
-  for (const [legacyCat, nextCat] of Object.entries(LEGACY_CATEGORY_MAP)) {
-    await Product.collection.updateMany({ category: legacyCat }, { $set: { category: nextCat } });
+  const syncRow = await supabase.selectOne('sync_state', {
+    select: 'id',
+    filters: ['id=eq.global']
+  });
+  if (!syncRow) {
+    await supabase.insert(
+      'sync_state',
+      {
+        id: 'global',
+        version: 1,
+        last_event: { event: 'init', version: 1, timestamp: Date.now() },
+        events: [],
+        updated_at: new Date().toISOString()
+      },
+      { upsert: true, onConflict: 'id' }
+    );
   }
-  const existingCats = new Set(await Product.distinct('category'));
-  const toInsert = seed.products
-    .filter((p) => !existingCats.has(p.category))
-    .map(({ _id, ...rest }) => rest);
-  if (toInsert.length) {
-    await Product.insertMany(toInsert);
+
+  const chatRow = await supabase.selectOne('chat_data', {
+    select: 'id',
+    filters: ['id=eq.default']
+  });
+  if (!chatRow) {
+    await supabase.insert(
+      'chat_data',
+      {
+        id: 'default',
+        cancellations: [],
+        enquiries: [],
+        updated_at: new Date().toISOString()
+      },
+      { upsert: true, onConflict: 'id' }
+    );
   }
 }
 
 async function initDataStore() {
-  if (mongoose.connection.readyState === 1) {
-    useMongo = true;
+  if (useSupabase && supabase.isActive()) {
     return;
   }
-  const uri = process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/shree_mithai_shop';
-  try {
-    await mongoose.connect(uri, {
-      serverSelectionTimeoutMS: process.env.MONGO_URI ? 6000 : 2000
-    });
-    await ensureUserEmailIndex();
-    useMongo = true;
-    console.log('✅ Connected to MongoDB:', uri);
 
-    const count = await Product.countDocuments();
-    if (count === 0) {
-      const seed = createSeedData();
-      await Product.insertMany(seed.products.map(({ _id, ...rest }) => rest));
-      await Coupon.insertMany(seed.coupons.map(({ _id, ...rest }) => rest));
-      await DeliveryConfig.create((({ _id, ...rest }) => rest)(seed.deliveryConfig));
-      await User.insertMany(seed.users.map(({ _id, ...rest }) => rest));
-      await Order.insertMany(seed.orders.map(({ _id, ...rest }) => rest));
-      await Review.insertMany(seed.reviews.map(({ _id, ...rest }) => rest));
-      console.log('🌱 Seeded MongoDB with initial Radha Swami Sweets catalog.');
-    } else {
-      await migrateMongoToV3();
+  if (!process.env.DB_DATA_FILE && supabase.isConfigured()) {
+    try {
+      await supabase.select('products', { select: 'id', limit: 1 });
+      useSupabase = true;
+      schemaPending = false;
+      supabase.setActive(true, true);
+      await ensureSupabaseSeeded();
+      console.log('✅ Connected to Supabase PostgreSQL REST API:', process.env.SUPABASE_URL);
+      return;
+    } catch (err) {
+      useSupabase = false;
+      if (supabase.isMissingSchemaError(err)) {
+        schemaPending = true;
+        supabase.setActive(false, false);
+        console.warn(
+          '⚠️ Supabase connected, but tables are missing yet. Run backend/supabase/schema.sql once in Supabase Dashboard -> SQL Editor.'
+        );
+      } else {
+        schemaPending = false;
+        supabase.setActive(false, null);
+        console.warn(
+          `📦 Supabase unreachable (${err.message}) — falling back to persistent JSON document database.`
+        );
+      }
+      loadLocalDb();
+      return;
     }
-  } catch (_err) {
-    useMongo = false;
-    loadLocalDb();
-    console.log(
-      '📦 External MongoDB not running at MONGO_URI — using persistent JSON document database (backend/data/database.json). Set MONGO_URI to connect to MongoDB Atlas/local mongod anytime.'
-    );
   }
+
+  useSupabase = false;
+  schemaPending = false;
+  supabase.setActive(false, null);
+  loadLocalDb();
+  console.log(
+    '📦 Supabase credentials not set — using local persistent JSON document database (backend/data/database.json).'
+  );
 }
 
 function getStorageMode() {
-  return useMongo ? 'mongodb' : 'persistent-json-db';
-}
-
-function normalizePrices(prices = {}) {
-  return {
-    piece: prices.piece ? Number(prices.piece) : null,
-    full: prices.full ? Number(prices.full) : null,
-    half: prices.half ? Number(prices.half) : null,
-    '250g': prices['250g'] ? Number(prices['250g']) : null,
-    '500g': prices['500g'] ? Number(prices['500g']) : null,
-    '1kg': prices['1kg'] ? Number(prices['1kg']) : null
-  };
+  if (useSupabase) return 'supabase';
+  if (schemaPending) return 'supabase-schema-pending';
+  return 'persistent-json-db';
 }
 
 // ---------- PRODUCTS ----------
 async function getProducts() {
-  if (useMongo) {
-    return Product.find().sort({ createdAt: -1 }).lean();
+  if (useSupabase) {
+    const rows = await supabase.select('products', { order: 'created_at.desc' });
+    return rows.map(rowToProduct);
   }
   return [...memoryDb.products];
 }
 
 async function getProductById(id) {
-  if (useMongo) return Product.findById(id).lean();
+  if (!id) return null;
+  if (useSupabase) {
+    const row = await supabase.selectOne('products', {
+      filters: [`id=eq.${supabase.encodeFilterValue(id)}`]
+    });
+    return rowToProduct(row);
+  }
   return memoryDb.products.find((p) => String(p._id) === String(id)) || null;
 }
 
 async function createProduct(data) {
-  if (useMongo) {
-    const doc = await Product.create(data);
-    return doc.toObject();
+  if (data.category && !PRODUCT_CATEGORIES.includes(data.category)) {
+    throw new Error(`Invalid category "${data.category}".`);
+  }
+  if (useSupabase) {
+    const row = await supabase.insert('products', productToRow(data, true));
+    return rowToProduct(row);
   }
   const now = new Date().toISOString();
   const product = {
@@ -312,8 +550,34 @@ async function createProduct(data) {
 }
 
 async function updateProduct(id, updates) {
-  if (useMongo) {
-    return Product.findByIdAndUpdate(id, updates, { new: true, runValidators: true }).lean();
+  if (updates.category && !PRODUCT_CATEGORIES.includes(updates.category)) {
+    throw new Error(`Invalid category "${updates.category}".`);
+  }
+  if (useSupabase) {
+    const existing = await getProductById(id);
+    if (!existing) return null;
+    const patchPayload = { updated_at: new Date().toISOString() };
+    if (updates.name !== undefined) patchPayload.name = String(updates.name).trim();
+    if (updates.category !== undefined) patchPayload.category = updates.category;
+    if (updates.description !== undefined) patchPayload.description = String(updates.description);
+    if (updates.image !== undefined) patchPayload.image = String(updates.image);
+    if (updates.badge !== undefined) patchPayload.badge = String(updates.badge);
+    if (updates.inStock !== undefined) patchPayload.in_stock = Boolean(updates.inStock);
+    if (updates.isVeg !== undefined) patchPayload.is_veg = Boolean(updates.isVeg);
+    if (updates.prepTimeMins !== undefined) patchPayload.prep_time_mins = Number(updates.prepTimeMins);
+    if (updates.prices !== undefined) patchPayload.prices = normalizePrices(updates.prices);
+    if (updates.portionNotes !== undefined) {
+      patchPayload.portion_notes = { ...existing.portionNotes, ...updates.portionNotes };
+    }
+    if (updates.rating !== undefined) patchPayload.rating = Number(updates.rating);
+    if (updates.reviewCount !== undefined) patchPayload.review_count = Number(updates.reviewCount);
+
+    const rows = await supabase.patch(
+      'products',
+      [`id=eq.${supabase.encodeFilterValue(id)}`],
+      patchPayload
+    );
+    return rowToProduct(rows[0] || null);
   }
   const idx = memoryDb.products.findIndex((p) => String(p._id) === String(id));
   if (idx === -1) return null;
@@ -333,9 +597,9 @@ async function updateProduct(id, updates) {
 }
 
 async function deleteProduct(id) {
-  if (useMongo) {
-    const res = await Product.findByIdAndDelete(id).lean();
-    return Boolean(res);
+  if (useSupabase) {
+    const rows = await supabase.del('products', [`id=eq.${supabase.encodeFilterValue(id)}`]);
+    return rows.length > 0;
   }
   const before = memoryDb.products.length;
   memoryDb.products = memoryDb.products.filter((p) => String(p._id) !== String(id));
@@ -348,22 +612,51 @@ async function deleteProduct(id) {
 
 // ---------- COUPONS ----------
 async function getCoupons() {
-  if (useMongo) return Coupon.find().sort({ createdAt: -1 }).lean();
+  if (useSupabase) {
+    const rows = await supabase.select('coupons', { order: 'created_at.desc' });
+    return rows.map(rowToCoupon);
+  }
   return [...memoryDb.coupons];
 }
 
 async function findCouponByCode(code) {
   const clean = String(code || '').trim().toUpperCase();
   if (!clean) return null;
-  if (useMongo) return Coupon.findOne({ code: clean }).lean();
+  if (useSupabase) {
+    const row = await supabase.selectOne('coupons', {
+      filters: [`code=eq.${supabase.encodeFilterValue(clean)}`]
+    });
+    return rowToCoupon(row);
+  }
   return memoryDb.coupons.find((c) => c.code.toUpperCase() === clean) || null;
 }
 
 async function createCoupon(data) {
   const cleanCode = String(data.code).trim().toUpperCase();
-  if (useMongo) {
-    const doc = await Coupon.create({ ...data, code: cleanCode });
-    return doc.toObject();
+  if (useSupabase) {
+    const now = new Date().toISOString();
+    try {
+      const row = await supabase.insert('coupons', {
+        id: makeId(),
+        code: cleanCode,
+        discount_type: data.discountType === 'flat' ? 'flat' : 'percentage',
+        discount_value: Number(data.discountValue),
+        min_order_amount: Number(data.minOrderAmount) || 0,
+        max_discount: data.maxDiscount ? Number(data.maxDiscount) : null,
+        description: data.description || '',
+        valid_until: data.validUntil || new Date(Date.now() + 30 * 86400000).toISOString(),
+        is_active: data.isActive !== undefined ? Boolean(data.isActive) : true,
+        usage_count: 0,
+        created_at: now,
+        updated_at: now
+      });
+      return rowToCoupon(row);
+    } catch (err) {
+      if (err?.code === '23505') {
+        throw new Error(`Coupon code ${cleanCode} already exists`);
+      }
+      throw err;
+    }
   }
   if (memoryDb.coupons.some((c) => c.code === cleanCode)) {
     throw new Error(`Coupon code ${cleanCode} already exists`);
@@ -389,9 +682,24 @@ async function createCoupon(data) {
 }
 
 async function updateCoupon(id, updates) {
-  if (useMongo) {
-    if (updates.code) updates.code = String(updates.code).trim().toUpperCase();
-    return Coupon.findByIdAndUpdate(id, updates, { new: true }).lean();
+  if (useSupabase) {
+    const patchPayload = { updated_at: new Date().toISOString() };
+    if (updates.code !== undefined) patchPayload.code = String(updates.code).trim().toUpperCase();
+    if (updates.discountType !== undefined) patchPayload.discount_type = updates.discountType;
+    if (updates.discountValue !== undefined) patchPayload.discount_value = Number(updates.discountValue);
+    if (updates.minOrderAmount !== undefined) patchPayload.min_order_amount = Number(updates.minOrderAmount);
+    if (updates.maxDiscount !== undefined) {
+      patchPayload.max_discount = updates.maxDiscount ? Number(updates.maxDiscount) : null;
+    }
+    if (updates.description !== undefined) patchPayload.description = String(updates.description);
+    if (updates.validUntil !== undefined) patchPayload.valid_until = updates.validUntil;
+    if (updates.isActive !== undefined) patchPayload.is_active = Boolean(updates.isActive);
+    const rows = await supabase.patch(
+      'coupons',
+      [`id=eq.${supabase.encodeFilterValue(id)}`],
+      patchPayload
+    );
+    return rowToCoupon(rows[0] || null);
   }
   const idx = memoryDb.coupons.findIndex((c) => String(c._id) === String(id));
   if (idx === -1) return null;
@@ -407,9 +715,9 @@ async function updateCoupon(id, updates) {
 }
 
 async function deleteCoupon(id) {
-  if (useMongo) {
-    const res = await Coupon.findByIdAndDelete(id).lean();
-    return Boolean(res);
+  if (useSupabase) {
+    const rows = await supabase.del('coupons', [`id=eq.${supabase.encodeFilterValue(id)}`]);
+    return rows.length > 0;
   }
   const before = memoryDb.coupons.length;
   memoryDb.coupons = memoryDb.coupons.filter((c) => String(c._id) !== String(id));
@@ -423,8 +731,14 @@ async function deleteCoupon(id) {
 async function incrementCouponUsage(code) {
   const clean = String(code || '').trim().toUpperCase();
   if (!clean) return;
-  if (useMongo) {
-    await Coupon.updateOne({ code: clean }, { $inc: { usageCount: 1 } });
+  if (useSupabase) {
+    const coupon = await findCouponByCode(clean);
+    if (!coupon) return;
+    await supabase.patch(
+      'coupons',
+      [`code=eq.${supabase.encodeFilterValue(clean)}`],
+      { usage_count: Number(coupon.usageCount || 0) + 1, updated_at: new Date().toISOString() }
+    );
     return;
   }
   const c = memoryDb.coupons.find((item) => item.code === clean);
@@ -436,34 +750,69 @@ async function incrementCouponUsage(code) {
 
 function sanitizeDeliveryConfig(cfg) {
   if (!cfg) return cfg;
-  const { adminPasswordHash, adminPasswordSalt, __v, ...safe } = cfg;
+  const { adminPasswordHash, adminPasswordSalt, ...safe } = cfg;
   return safe;
 }
 
 // ---------- DELIVERY CONFIG ----------
-async function getDeliveryConfig() {
-  if (useMongo) {
-    let cfg = await DeliveryConfig.findOne().lean();
-    if (!cfg) {
-      const created = await DeliveryConfig.create({});
-      cfg = created.toObject();
+async function getRawDeliveryConfig() {
+  if (useSupabase) {
+    let row = await supabase.selectOne('delivery_config', { filters: ['id=eq.default'] });
+    if (!row) {
+      await ensureSupabaseSeeded();
+      row = await supabase.selectOne('delivery_config', { filters: ['id=eq.default'] });
     }
-    return sanitizeDeliveryConfig(cfg);
+    return rowToDeliveryConfig(row) || createSeedData().deliveryConfig;
   }
-  return sanitizeDeliveryConfig({ ...memoryDb.deliveryConfig });
+  return { ...memoryDb.deliveryConfig };
+}
+
+async function getDeliveryConfig() {
+  const cfg = await getRawDeliveryConfig();
+  return sanitizeDeliveryConfig(cfg);
 }
 
 async function updateDeliveryConfig(updates) {
   const { adminPasswordHash: _h, adminPasswordSalt: _s, ...safeUpdates } = updates || {};
-  if (useMongo) {
-    let cfg = await DeliveryConfig.findOne();
-    if (!cfg) {
-      cfg = await DeliveryConfig.create(safeUpdates);
-      return sanitizeDeliveryConfig(cfg.toObject());
-    }
-    Object.assign(cfg, safeUpdates);
-    await cfg.save();
-    return sanitizeDeliveryConfig(cfg.toObject());
+  if (useSupabase) {
+    const current = await getRawDeliveryConfig();
+    const patchPayload = {
+      updated_at: new Date().toISOString(),
+      ...(safeUpdates.shopName !== undefined ? { shop_name: String(safeUpdates.shopName) } : {}),
+      ...(safeUpdates.shopTagline !== undefined ? { shop_tagline: String(safeUpdates.shopTagline) } : {}),
+      ...(safeUpdates.shopCategory !== undefined ? { shop_category: String(safeUpdates.shopCategory) } : {}),
+      ...(safeUpdates.shopAddress !== undefined ? { shop_address: String(safeUpdates.shopAddress) } : {}),
+      ...(safeUpdates.contactPhones !== undefined ? { contact_phones: safeUpdates.contactPhones } : {}),
+      ...(safeUpdates.instagramHandle !== undefined
+        ? { instagram_handle: String(safeUpdates.instagramHandle) }
+        : {}),
+      ...(safeUpdates.instagramUrl !== undefined ? { instagram_url: String(safeUpdates.instagramUrl) } : {}),
+      ...(safeUpdates.shopLat !== undefined ? { shop_lat: Number(safeUpdates.shopLat) } : {}),
+      ...(safeUpdates.shopLng !== undefined ? { shop_lng: Number(safeUpdates.shopLng) } : {}),
+      ...(safeUpdates.isStoreOpen !== undefined ? { is_store_open: Boolean(safeUpdates.isStoreOpen) } : {}),
+      ...(safeUpdates.cashOnDeliveryEnabled !== undefined
+        ? { cash_on_delivery_enabled: Boolean(safeUpdates.cashOnDeliveryEnabled) }
+        : {}),
+      ...(safeUpdates.baseDistanceKm !== undefined
+        ? { base_distance_km: Number(safeUpdates.baseDistanceKm) }
+        : {}),
+      ...(safeUpdates.baseFee !== undefined ? { base_fee: Number(safeUpdates.baseFee) } : {}),
+      ...(safeUpdates.perKmFee !== undefined ? { per_km_fee: Number(safeUpdates.perKmFee) } : {}),
+      ...(safeUpdates.freeDeliveryEnabled !== undefined
+        ? { free_delivery_enabled: Boolean(safeUpdates.freeDeliveryEnabled) }
+        : {}),
+      ...(safeUpdates.freeDeliveryMinOrder !== undefined
+        ? { free_delivery_min_order: Number(safeUpdates.freeDeliveryMinOrder) }
+        : {}),
+      ...(safeUpdates.maxDeliveryDistanceKm !== undefined
+        ? { max_delivery_distance_km: Number(safeUpdates.maxDeliveryDistanceKm) }
+        : {}),
+      ...(safeUpdates.packagingCharge !== undefined
+        ? { packaging_charge: Number(safeUpdates.packagingCharge) }
+        : {})
+    };
+    const rows = await supabase.patch('delivery_config', ['id=eq.default'], patchPayload);
+    return sanitizeDeliveryConfig(rowToDeliveryConfig(rows[0]) || { ...current, ...safeUpdates });
   }
   memoryDb.deliveryConfig = {
     ...memoryDb.deliveryConfig,
@@ -496,7 +845,8 @@ async function updateDeliveryConfig(updates) {
   return sanitizeDeliveryConfig({ ...memoryDb.deliveryConfig });
 }
 
-function calculateDeliveryFee(distanceKm, subtotal, cfg) {
+async function calculateDeliveryFee(distanceKm, subtotal) {
+  const cfg = await getDeliveryConfig();
   const breakdown = calculateDeliveryBreakdown(distanceKm, subtotal, cfg);
   return breakdown.deliveryCharge + breakdown.packagingCharge;
 }
@@ -509,20 +859,24 @@ async function getOrders(filterEmail = null, filterPhone = null, filterUserId = 
   const cleanUserId = filterUserId && String(filterUserId) !== 'guest' ? String(filterUserId) : '';
   const hasFilter = Boolean(
     String(filterEmail || '').trim() ||
-    String(filterPhone || '').trim() ||
-    String(filterUserId || '').trim()
+      String(filterPhone || '').trim() ||
+      String(filterUserId || '').trim()
   );
   if (hasFilter && !cleanEmail && !cleanPhone && !cleanUserId) return [];
-  if (useMongo) {
-    const filters = [];
-    if (cleanUserId) filters.push({ 'user.id': cleanUserId });
-    if (cleanEmail) filters.push({ 'user.email': cleanEmail });
+
+  if (useSupabase) {
+    const orParts = [];
+    if (cleanUserId) orParts.push(`customer_id.eq.${quoteFilterVal(cleanUserId)}`);
+    if (cleanEmail) orParts.push(`customer_email.eq.${quoteFilterVal(cleanEmail)}`);
     if (cleanPhone) {
-      filters.push({ 'user.phone': { $regex: phoneLookupPattern(cleanPhone) } });
+      orParts.push(`customer_phone.eq.${quoteFilterVal(cleanPhone)}`);
+      orParts.push(`customer_phone.ilike.${quoteFilterVal(`*${cleanPhone}*`)}`);
     }
-    const query = filters.length > 1 ? { $or: filters } : filters[0] || {};
-    return Order.find(query).sort({ createdAt: -1 }).lean();
+    const filters = orParts.length > 0 ? [`or=(${orParts.join(',')})`] : [];
+    const rows = await supabase.select('orders', { filters, order: 'created_at.desc' });
+    return rows.map(rowToOrder);
   }
+
   let list = [...memoryDb.orders].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
   if (cleanEmail || cleanPhone || cleanUserId) {
     list = list.filter((order) => {
@@ -530,8 +884,7 @@ async function getOrders(filterEmail = null, filterPhone = null, filterUserId = 
       const orderEmail = String(order.user?.email || '').trim().toLowerCase();
       const emailMatch =
         cleanEmail && !PLACEHOLDER_EMAILS.has(orderEmail) && orderEmail === cleanEmail;
-      const phoneMatch =
-        cleanPhone && normalizeIndianPhone(order.user?.phone) === cleanPhone;
+      const phoneMatch = cleanPhone && normalizeIndianPhone(order.user?.phone) === cleanPhone;
       return idMatch || emailMatch || phoneMatch;
     });
   }
@@ -539,42 +892,90 @@ async function getOrders(filterEmail = null, filterPhone = null, filterUserId = 
 }
 
 async function getOrderByIdOrNumber(identifier) {
-  if (useMongo) {
-    if (mongoose.Types.ObjectId.isValid(identifier)) {
-      const byId = await Order.findById(identifier).lean();
-      if (byId) return byId;
-    }
-    return Order.findOne({ orderNumber: String(identifier).toUpperCase() }).lean();
+  if (!identifier) return null;
+  if (useSupabase) {
+    const clean = String(identifier).trim();
+    const upper = clean.toUpperCase();
+    const row = await supabase.selectOne('orders', {
+      filters: [`or=(id.eq.${quoteFilterVal(clean)},order_number.eq.${quoteFilterVal(upper)})`]
+    });
+    return rowToOrder(row);
   }
   return (
     memoryDb.orders.find(
-      (o) => String(o._id) === String(identifier) || o.orderNumber.toUpperCase() === String(identifier).toUpperCase()
+      (o) =>
+        String(o._id) === String(identifier) ||
+        o.orderNumber.toUpperCase() === String(identifier).toUpperCase()
     ) || null
   );
 }
 
 async function createOrder(orderPayload) {
-  let nextNum;
-  if (useMongo) {
-    const latest = await Order.find({}, { orderNumber: 1 }).sort({ createdAt: -1 }).limit(50).lean();
+  if (useSupabase) {
+    const latest = await supabase.select('orders', {
+      select: 'order_number',
+      order: 'created_at.desc',
+      limit: 50
+    });
     let maxSeq = 10025;
     for (const row of latest) {
-      const match = String(row.orderNumber || '').match(/^ORD-(\d+)$/i);
+      const match = String(row.order_number || '').match(/^ORD-(\d+)$/i);
       if (match) maxSeq = Math.max(maxSeq, Number(match[1]));
     }
+
+    const userObj = orderPayload.user || {};
+    const cleanEmail = String(userObj.email || '').trim().toLowerCase();
+    const cleanPhone = normalizeIndianPhone(userObj.phone || '') || String(userObj.phone || '');
+    const now = new Date().toISOString();
+
     for (let attempt = 0; attempt < 5; attempt += 1) {
-      nextNum = `ORD-${maxSeq + 1 + attempt}`;
+      const nextNum = `ORD-${maxSeq + 1 + attempt}`;
       try {
-        const doc = await Order.create({ ...orderPayload, orderNumber: nextNum });
-        return doc.toObject();
+        const created = await supabase.insert('orders', {
+          id: makeId(),
+          order_number: nextNum,
+          customer_id: String(userObj.id || ''),
+          customer_email: PLACEHOLDER_EMAILS.has(cleanEmail) ? '' : cleanEmail,
+          customer_phone: cleanPhone,
+          user_data: userObj,
+          items: orderPayload.items || [],
+          subtotal: Number(orderPayload.subtotal || 0),
+          coupon_code: String(orderPayload.couponCode || ''),
+          discount_amount: Number(orderPayload.discountAmount || 0),
+          distance_km: Number(orderPayload.distanceKm || 0),
+          delivery_charge: Number(orderPayload.deliveryCharge || 0),
+          packaging_charge: Number(orderPayload.packagingCharge || 0),
+          total_amount: Number(orderPayload.totalAmount || 0),
+          cooking_instructions: String(orderPayload.cookingInstructions || ''),
+          no_contact_delivery: Boolean(orderPayload.noContactDelivery),
+          whatsapp_opt_in: Boolean(orderPayload.whatsappOptIn),
+          delivery_agent_phone: String(orderPayload.deliveryAgentPhone || ''),
+          delivery_otp: String(orderPayload.deliveryOtp || ''),
+          delivery_otp_verified: Boolean(orderPayload.deliveryOtpVerified),
+          tracking_token: String(orderPayload.trackingToken || ''),
+          whatsapp_notification_status: orderPayload.whatsappNotificationStatus || 'not_requested',
+          whatsapp_notification_sent_for: String(orderPayload.whatsappNotificationSentFor || ''),
+          delivery_address: orderPayload.deliveryAddress || {},
+          payment_method: orderPayload.paymentMethod || 'UPI',
+          payment_status: orderPayload.paymentStatus || 'Paid',
+          payment_id: String(orderPayload.paymentId || ''),
+          gateway_order_id: String(orderPayload.gatewayOrderId || ''),
+          status: orderPayload.status || 'Pending',
+          status_history: orderPayload.statusHistory || [],
+          estimated_minutes: Number(orderPayload.estimatedMinutes ?? 28),
+          created_at: now,
+          updated_at: now
+        });
+        return rowToOrder(created);
       } catch (err) {
-        if (err?.code === 11000 && attempt < 4) continue;
+        if (err?.code === '23505' && attempt < 4) continue;
         throw err;
       }
     }
   }
+
   memoryDb.lastOrderSeq = (memoryDb.lastOrderSeq || 10029) + 1;
-  nextNum = `ORD-${memoryDb.lastOrderSeq}`;
+  const nextNum = `ORD-${memoryDb.lastOrderSeq}`;
   const now = new Date().toISOString();
   const order = {
     _id: makeId(),
@@ -589,27 +990,39 @@ async function createOrder(orderPayload) {
 }
 
 async function updateOrderStatus(id, status, note = '', extra = {}) {
-  const entry = { status, timestamp: new Date().toISOString(), note: note || `Order marked as ${status}` };
-  if (useMongo) {
-    const query = mongoose.Types.ObjectId.isValid(id)
-      ? { _id: id }
-      : { orderNumber: String(id).toUpperCase() };
-    const doc = await Order.findOne(query);
-    if (!doc) return null;
-    doc.status = status;
+  const entry = {
+    status,
+    timestamp: new Date().toISOString(),
+    note: note || `Order marked as ${status}`
+  };
+
+  if (useSupabase) {
+    const existing = await getOrderByIdOrNumber(id);
+    if (!existing) return null;
+    const patchPayload = {
+      status,
+      status_history: [...(existing.statusHistory || []), entry],
+      updated_at: new Date().toISOString()
+    };
     if (status === 'Delivered') {
-      doc.paymentStatus = 'Paid';
-      doc.estimatedMinutes = 0;
+      patchPayload.payment_status = 'Paid';
+      patchPayload.estimated_minutes = 0;
     }
     if (extra.deliveryOtpVerified !== undefined) {
-      doc.deliveryOtpVerified = Boolean(extra.deliveryOtpVerified);
+      patchPayload.delivery_otp_verified = Boolean(extra.deliveryOtpVerified);
     }
-    doc.statusHistory.push(entry);
-    await doc.save();
-    return doc.toObject();
+    const rows = await supabase.patch(
+      'orders',
+      [`id=eq.${supabase.encodeFilterValue(existing._id)}`],
+      patchPayload
+    );
+    return rowToOrder(rows[0] || null);
   }
+
   const idx = memoryDb.orders.findIndex(
-    (o) => String(o._id) === String(id) || String(o.orderNumber).toUpperCase() === String(id).toUpperCase()
+    (o) =>
+      String(o._id) === String(id) ||
+      String(o.orderNumber).toUpperCase() === String(id).toUpperCase()
   );
   if (idx === -1) return null;
   const order = memoryDb.orders[idx];
@@ -628,21 +1041,27 @@ async function updateOrderStatus(id, status, note = '', extra = {}) {
 }
 
 async function updateOrderDeliveryAgent(id, phone) {
-  if (useMongo) {
-    const query = mongoose.Types.ObjectId.isValid(id)
-      ? { _id: id }
-      : { orderNumber: String(id).toUpperCase() };
-    const current = await Order.findOne(query).lean();
+  if (useSupabase) {
+    const current = await getOrderByIdOrNumber(id);
     if (!current) return null;
-    const updates = { deliveryAgentPhone: phone };
+    const patchPayload = {
+      delivery_agent_phone: phone,
+      updated_at: new Date().toISOString()
+    };
     if (
       current.whatsappNotificationStatus === 'sending' &&
       current.deliveryAgentPhone !== phone
     ) {
-      updates.whatsappNotificationStatus = 'waiting_for_agent';
+      patchPayload.whatsapp_notification_status = 'waiting_for_agent';
     }
-    return Order.findOneAndUpdate(query, { $set: updates }, { new: true }).lean();
+    const rows = await supabase.patch(
+      'orders',
+      [`id=eq.${supabase.encodeFilterValue(current._id)}`],
+      patchPayload
+    );
+    return rowToOrder(rows[0] || null);
   }
+
   const order = memoryDb.orders.find(
     (entry) => String(entry._id) === String(id) || entry.orderNumber === String(id).toUpperCase()
   );
@@ -657,25 +1076,23 @@ async function updateOrderDeliveryAgent(id, phone) {
 }
 
 async function claimOrderWhatsAppNotification(id, agentPhone) {
-  if (useMongo) {
-    const query = mongoose.Types.ObjectId.isValid(id)
-      ? { _id: id }
-      : { orderNumber: String(id).toUpperCase() };
-    return Order.findOneAndUpdate(
-      {
-        ...query,
-        deliveryAgentPhone: agentPhone,
-        whatsappOptIn: true,
-        whatsappNotificationStatus: { $ne: 'sending' },
-        $or: [
-          { whatsappNotificationSentFor: { $ne: agentPhone } },
-          { whatsappNotificationStatus: 'failed' }
-        ]
-      },
-      { $set: { whatsappNotificationStatus: 'sending' } },
-      { new: true }
-    ).lean();
+  if (useSupabase) {
+    const existing = await getOrderByIdOrNumber(id);
+    if (!existing) return null;
+    const rows = await supabase.patch(
+      'orders',
+      [
+        `id=eq.${supabase.encodeFilterValue(existing._id)}`,
+        `delivery_agent_phone=eq.${supabase.encodeFilterValue(agentPhone)}`,
+        'whatsapp_opt_in=is.true',
+        'whatsapp_notification_status=neq.sending',
+        `or=(whatsapp_notification_sent_for.neq.${quoteFilterVal(agentPhone)},whatsapp_notification_status.eq.failed)`
+      ],
+      { whatsapp_notification_status: 'sending', updated_at: new Date().toISOString() }
+    );
+    return rowToOrder(rows[0] || null);
   }
+
   const order = memoryDb.orders.find(
     (entry) => String(entry._id) === String(id) || entry.orderNumber === String(id).toUpperCase()
   );
@@ -699,20 +1116,26 @@ async function updateOrderWhatsAppNotification(id, status, agentPhone) {
     whatsappNotificationStatus: status,
     ...(status === 'sent' ? { whatsappNotificationSentFor: agentPhone } : {})
   };
-  if (useMongo) {
-    const query = mongoose.Types.ObjectId.isValid(id)
-      ? { _id: id }
-      : { orderNumber: String(id).toUpperCase() };
-    return Order.findOneAndUpdate(
+
+  if (useSupabase) {
+    const existing = await getOrderByIdOrNumber(id);
+    if (!existing) return null;
+    const rows = await supabase.patch(
+      'orders',
+      [
+        `id=eq.${supabase.encodeFilterValue(existing._id)}`,
+        'whatsapp_notification_status=eq.sending',
+        `delivery_agent_phone=eq.${supabase.encodeFilterValue(agentPhone)}`
+      ],
       {
-        ...query,
-        whatsappNotificationStatus: 'sending',
-        deliveryAgentPhone: agentPhone
-      },
-      { $set: values },
-      { new: true }
-    ).lean();
+        whatsapp_notification_status: status,
+        ...(status === 'sent' ? { whatsapp_notification_sent_for: agentPhone } : {}),
+        updated_at: new Date().toISOString()
+      }
+    );
+    return rowToOrder(rows[0] || null);
   }
+
   const order = memoryDb.orders.find(
     (entry) => String(entry._id) === String(id) || entry.orderNumber === String(id).toUpperCase()
   );
@@ -730,9 +1153,10 @@ async function updateOrderWhatsAppNotification(id, status, agentPhone) {
 
 // ---------- REVIEWS ----------
 async function getReviews(productId = null) {
-  if (useMongo) {
-    const q = productId ? { productId } : {};
-    return Review.find(q).sort({ createdAt: -1 }).lean();
+  if (useSupabase) {
+    const filters = productId ? [`product_id=eq.${supabase.encodeFilterValue(productId)}`] : [];
+    const rows = await supabase.select('reviews', { filters, order: 'created_at.desc' });
+    return rows.map(rowToReview);
   }
   let list = [...memoryDb.reviews].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
   if (productId) {
@@ -742,20 +1166,39 @@ async function getReviews(productId = null) {
 }
 
 async function createReview(data) {
-  let created;
-  if (useMongo) {
-    const doc = await Review.create(data);
-    created = doc.toObject();
-    const allForProd = await Review.find({ productId: data.productId }).lean();
-    if (allForProd.length > 0 && mongoose.Types.ObjectId.isValid(data.productId)) {
-      const avg = Number((allForProd.reduce((s, r) => s + r.rating, 0) / allForProd.length).toFixed(1));
-      await Product.findByIdAndUpdate(data.productId, { rating: avg, reviewCount: allForProd.length });
+  if (useSupabase) {
+    const now = new Date().toISOString();
+    const row = await supabase.insert('reviews', {
+      id: makeId(),
+      product_id: String(data.productId),
+      product_name: String(data.productName),
+      order_number: String(data.orderNumber || ''),
+      user_name: String(data.userName),
+      user_email: String(data.userEmail || ''),
+      user_avatar: String(data.userAvatar || ''),
+      rating: Number(data.rating),
+      comment: String(data.comment || '').trim(),
+      admin_reply: '',
+      created_at: now,
+      updated_at: now
+    });
+    const created = rowToReview(row);
+    const allForProd = await getReviews(data.productId);
+    if (allForProd.length > 0) {
+      const avg = Number(
+        (allForProd.reduce((s, r) => s + r.rating, 0) / allForProd.length).toFixed(1)
+      );
+      await supabase.patch(
+        'products',
+        [`id=eq.${supabase.encodeFilterValue(data.productId)}`],
+        { rating: avg, review_count: allForProd.length, updated_at: now }
+      );
     }
     return created;
   }
 
   const now = new Date().toISOString();
-  created = {
+  const created = {
     _id: makeId(),
     productId: data.productId,
     productName: data.productName,
@@ -775,7 +1218,9 @@ async function createReview(data) {
   if (prod) {
     const baseWeight = Math.max(prod.reviewCount || 10, 1);
     const newCount = baseWeight + 1;
-    prod.rating = Number((((prod.rating || 4.8) * baseWeight + Number(data.rating)) / newCount).toFixed(1));
+    prod.rating = Number(
+      (((prod.rating || 4.8) * baseWeight + Number(data.rating)) / newCount).toFixed(1)
+    );
     prod.reviewCount = newCount;
   }
   saveLocalDb();
@@ -783,8 +1228,13 @@ async function createReview(data) {
 }
 
 async function replyToReview(reviewId, adminReply) {
-  if (useMongo) {
-    return Review.findByIdAndUpdate(reviewId, { adminReply }, { new: true }).lean();
+  if (useSupabase) {
+    const rows = await supabase.patch(
+      'reviews',
+      [`id=eq.${supabase.encodeFilterValue(reviewId)}`],
+      { admin_reply: String(adminReply || ''), updated_at: new Date().toISOString() }
+    );
+    return rowToReview(rows[0] || null);
   }
   const idx = memoryDb.reviews.findIndex((r) => String(r._id) === String(reviewId));
   if (idx === -1) return null;
@@ -813,20 +1263,9 @@ async function verifyAdminPassword(password) {
   if (!input) {
     throw new Error('Admin password is required.');
   }
-  let storedHash = '';
-  let storedSalt = '';
-  if (useMongo) {
-    let cfg = await DeliveryConfig.findOne().lean();
-    if (!cfg) {
-      const created = await DeliveryConfig.create({});
-      cfg = created.toObject();
-    }
-    storedHash = cfg.adminPasswordHash || '';
-    storedSalt = cfg.adminPasswordSalt || '';
-  } else {
-    storedHash = memoryDb.deliveryConfig?.adminPasswordHash || '';
-    storedSalt = memoryDb.deliveryConfig?.adminPasswordSalt || '';
-  }
+  const cfg = await getRawDeliveryConfig();
+  const storedHash = cfg?.adminPasswordHash || '';
+  const storedSalt = cfg?.adminPasswordSalt || '';
 
   let valid = false;
   if (storedHash && storedSalt) {
@@ -860,12 +1299,17 @@ async function updateAdminPassword(currentPassword, newPassword) {
     throw new Error('New password must be at least 6 characters long.');
   }
   const { passwordHash, passwordSalt } = hashPassword(next);
-  if (useMongo) {
-    let cfg = await DeliveryConfig.findOne();
-    if (!cfg) cfg = await DeliveryConfig.create({});
-    cfg.adminPasswordHash = passwordHash;
-    cfg.adminPasswordSalt = passwordSalt;
-    await cfg.save();
+  if (useSupabase) {
+    await getRawDeliveryConfig();
+    await supabase.patch(
+      'delivery_config',
+      ['id=eq.default'],
+      {
+        admin_password_hash: passwordHash,
+        admin_password_salt: passwordSalt,
+        updated_at: new Date().toISOString()
+      }
+    );
   } else {
     memoryDb.deliveryConfig.adminPasswordHash = passwordHash;
     memoryDb.deliveryConfig.adminPasswordSalt = passwordSalt;
@@ -877,7 +1321,7 @@ async function updateAdminPassword(currentPassword, newPassword) {
 
 function sanitizeUser(user) {
   if (!user) return null;
-  const { passwordHash, passwordSalt, __v, ...safe } = user;
+  const { passwordHash, passwordSalt, ...safe } = user;
   return safe;
 }
 
@@ -892,6 +1336,26 @@ function isConfiguredAdminEmail(cleanEmail) {
 
 function resolveRequestedRole(cleanEmail) {
   return isConfiguredAdminEmail(cleanEmail) ? 'admin' : 'customer';
+}
+
+async function findSupabaseUserByEmail(cleanEmail) {
+  if (!cleanEmail) return null;
+  const row = await supabase.selectOne('users', {
+    filters: [`email=eq.${supabase.encodeFilterValue(cleanEmail)}`]
+  });
+  return rowToUser(row);
+}
+
+async function findSupabaseUsersByPhone(cleanPhone) {
+  if (!cleanPhone) return [];
+  const rows = await supabase.select('users', {
+    filters: [
+      `or=(phone.eq.${quoteFilterVal(cleanPhone)},phone.ilike.${quoteFilterVal(`*${cleanPhone}*`)})`
+    ]
+  });
+  return rows
+    .map(rowToUser)
+    .filter((u) => normalizeIndianPhone(u.phone) === cleanPhone);
 }
 
 async function registerEmailUser({ name, email, phone, password }) {
@@ -914,11 +1378,11 @@ async function registerEmailUser({ name, email, phone, password }) {
 
   const role = resolveRequestedRole(cleanEmail);
 
-  if (useMongo) {
-    const existing = cleanEmail ? await User.findOne({ email: cleanEmail }) : null;
-    const existingByPhone = cleanPhone
-      ? await User.findOne({ phone: { $regex: phoneLookupPattern(cleanPhone) } })
-      : null;
+  if (useSupabase) {
+    const existing = await findSupabaseUserByEmail(cleanEmail);
+    const phoneMatches = await findSupabaseUsersByPhone(cleanPhone);
+    const existingByPhone = phoneMatches[0] || null;
+
     if (
       existingByPhone &&
       (!existing || String(existingByPhone._id) !== String(existing._id))
@@ -929,24 +1393,40 @@ async function registerEmailUser({ name, email, phone, password }) {
       throw new Error('An account with this email already exists. Please Sign In instead.');
     }
     const { passwordHash, passwordSalt } = hashPassword(password);
+    const now = new Date().toISOString();
+
     if (existing) {
-      existing.name = cleanName;
-      existing.phone = cleanPhone || existing.phone || '';
-      existing.passwordHash = passwordHash;
-      existing.passwordSalt = passwordSalt;
-      if (role === 'admin' || existing.role === 'admin') existing.role = 'admin';
-      await existing.save();
-      return sanitizeUser(existing.toObject());
+      const nextRole = role === 'admin' || existing.role === 'admin' ? 'admin' : 'customer';
+      const rows = await supabase.patch(
+        'users',
+        [`id=eq.${supabase.encodeFilterValue(existing._id)}`],
+        {
+          name: cleanName,
+          phone: cleanPhone || existing.phone || '',
+          password_hash: passwordHash,
+          password_salt: passwordSalt,
+          role: nextRole,
+          updated_at: now
+        }
+      );
+      return sanitizeUser(rowToUser(rows[0]));
     }
-    const created = await User.create({
+
+    const row = await supabase.insert('users', {
+      id: makeId(),
       name: cleanName,
-      ...(cleanEmail ? { email: cleanEmail } : {}),
+      email: cleanEmail || null,
       phone: cleanPhone || '',
-      passwordHash,
-      passwordSalt,
-      role
+      password_hash: passwordHash,
+      password_salt: passwordSalt,
+      avatar: '',
+      google_id: '',
+      role,
+      saved_address: { street: '', landmark: '', city: 'Rewa', pincode: '486001', distanceKm: 3.5 },
+      created_at: now,
+      updated_at: now
     });
-    return sanitizeUser(created.toObject());
+    return sanitizeUser(rowToUser(row));
   }
 
   let user = findMemoryUserByEmail(cleanEmail);
@@ -989,10 +1469,11 @@ async function registerEmailUser({ name, email, phone, password }) {
 
 async function getUserById(id) {
   if (!id) return null;
-  if (useMongo) {
-    if (!mongoose.Types.ObjectId.isValid(id)) return null;
-    const doc = await User.findById(id).lean();
-    return sanitizeUser(doc);
+  if (useSupabase) {
+    const row = await supabase.selectOne('users', {
+      filters: [`id=eq.${supabase.encodeFilterValue(id)}`]
+    });
+    return sanitizeUser(rowToUser(row));
   }
   const user = memoryDb.users.find((u) => String(u._id) === String(id));
   return sanitizeUser(user);
@@ -1019,26 +1500,29 @@ async function updateUserProfile(id, { name, phone, savedAddress } = {}) {
       }
     : null;
 
-  if (useMongo) {
-    if (!mongoose.Types.ObjectId.isValid(id)) {
-      throw new Error('Account not found.');
-    }
-    const user = await User.findById(id);
-    if (!user) throw new Error('Account not found.');
+  if (useSupabase) {
+    const existing = await supabase.selectOne('users', {
+      filters: [`id=eq.${supabase.encodeFilterValue(id)}`]
+    });
+    if (!existing) throw new Error('Account not found.');
     if (cleanPhone) {
-      const existingByPhone = await User.findOne({
-        _id: { $ne: user._id },
-        phone: { $regex: phoneLookupPattern(cleanPhone) }
-      });
-      if (existingByPhone) {
+      const conflicts = await findSupabaseUsersByPhone(cleanPhone);
+      if (conflicts.some((u) => String(u._id) !== String(id))) {
         throw new Error('This mobile number is already linked to another account.');
       }
     }
-    user.name = cleanName;
-    if (rawPhone !== undefined) user.phone = cleanPhone;
-    if (nextAddress) user.savedAddress = nextAddress;
-    await user.save();
-    return sanitizeUser(user.toObject());
+    const patchPayload = {
+      name: cleanName,
+      updated_at: new Date().toISOString(),
+      ...(rawPhone !== undefined ? { phone: cleanPhone } : {}),
+      ...(nextAddress ? { saved_address: nextAddress } : {})
+    };
+    const rows = await supabase.patch(
+      'users',
+      [`id=eq.${supabase.encodeFilterValue(id)}`],
+      patchPayload
+    );
+    return sanitizeUser(rowToUser(rows[0]));
   }
 
   const user = memoryDb.users.find((u) => String(u._id) === String(id));
@@ -1066,17 +1550,14 @@ async function loginEmailUser({ identifier, email, phone, password }) {
   if (!loginIdentifier || !password) {
     throw new Error('Email or mobile number and password are required.');
   }
-  if (
-    (cleanEmail && !EMAIL_PATTERN.test(cleanEmail)) ||
-    (!cleanEmail && !cleanPhone)
-  ) {
+  if ((cleanEmail && !EMAIL_PATTERN.test(cleanEmail)) || (!cleanEmail && !cleanPhone)) {
     throw new Error('Enter a valid email address or Indian mobile number.');
   }
 
-  if (useMongo) {
+  if (useSupabase) {
     const candidates = cleanEmail
-      ? await User.find({ email: cleanEmail })
-      : await User.find({ phone: { $regex: phoneLookupPattern(cleanPhone) } });
+      ? [await findSupabaseUserByEmail(cleanEmail)].filter(Boolean)
+      : await findSupabaseUsersByPhone(cleanPhone);
     const withPassword = candidates.filter((u) => Boolean(u.passwordHash));
     if (withPassword.length === 0) {
       throw new Error('No password account found. Please Create an Account first.');
@@ -1086,10 +1567,14 @@ async function loginEmailUser({ identifier, email, phone, password }) {
       throw new Error('Incorrect password. Please try again.');
     }
     if (isConfiguredAdminEmail(String(user.email || '').toLowerCase()) && user.role !== 'admin') {
-      user.role = 'admin';
-      await user.save();
+      const rows = await supabase.patch(
+        'users',
+        [`id=eq.${supabase.encodeFilterValue(user._id)}`],
+        { role: 'admin', updated_at: new Date().toISOString() }
+      );
+      return sanitizeUser(rowToUser(rows[0] || { ...user, role: 'admin' }));
     }
-    return sanitizeUser(user.toObject());
+    return sanitizeUser(user);
   }
 
   const candidates = cleanEmail
@@ -1115,18 +1600,39 @@ async function findOrCreateGoogleUser({ name, email, avatar, googleId }) {
   const cleanEmail = String(email).trim().toLowerCase();
   const role = resolveRequestedRole(cleanEmail);
 
-  if (useMongo) {
-    let user = await User.findOne({ email: cleanEmail });
-    if (!user) {
-      user = await User.create({ name, email: cleanEmail, avatar: avatar || '', googleId: googleId || '', role });
-    } else {
-      user.name = name || user.name;
-      if (avatar) user.avatar = avatar;
-      if (googleId && !user.googleId) user.googleId = googleId;
-      if (role === 'admin') user.role = 'admin';
-      await user.save();
+  if (useSupabase) {
+    const existing = await findSupabaseUserByEmail(cleanEmail);
+    const now = new Date().toISOString();
+    if (!existing) {
+      const row = await supabase.insert('users', {
+        id: makeId(),
+        name,
+        email: cleanEmail,
+        password_hash: '',
+        password_salt: '',
+        avatar: avatar || '',
+        google_id: googleId || '',
+        role,
+        phone: '',
+        saved_address: { street: '', landmark: '', city: 'Rewa', pincode: '486001', distanceKm: 3.5 },
+        created_at: now,
+        updated_at: now
+      });
+      return sanitizeUser(rowToUser(row));
     }
-    return sanitizeUser(user.toObject());
+    const patchPayload = {
+      name: name || existing.name,
+      updated_at: now,
+      ...(avatar ? { avatar } : {}),
+      ...(googleId && !existing.googleId ? { google_id: googleId } : {}),
+      ...(role === 'admin' ? { role: 'admin' } : {})
+    };
+    const rows = await supabase.patch(
+      'users',
+      [`id=eq.${supabase.encodeFilterValue(existing._id)}`],
+      patchPayload
+    );
+    return sanitizeUser(rowToUser(rows[0] || existing));
   }
 
   let user = findMemoryUserByEmail(cleanEmail);
@@ -1160,7 +1666,9 @@ async function findOrCreateGoogleUser({ name, email, avatar, googleId }) {
 
 async function getCustomersWithStats() {
   const [users, orders] = await Promise.all([
-    useMongo ? User.find().sort({ createdAt: -1 }).lean() : Promise.resolve([...memoryDb.users]),
+    useSupabase
+      ? supabase.select('users', { order: 'created_at.desc' }).then((rows) => rows.map(rowToUser))
+      : Promise.resolve([...memoryDb.users]),
     getOrders(null)
   ]);
 
@@ -1189,7 +1697,9 @@ async function getCustomersWithStats() {
         name: o.user?.name || 'Customer',
         email: ['customer@shreemithai.in', 'guest@customer.in'].includes(
           String(o.user?.email || '').trim().toLowerCase()
-        ) ? '' : o.user?.email || '',
+        )
+          ? ''
+          : o.user?.email || '',
         phone: o.user?.phone || '',
         role: 'customer',
         totalOrders: 0,

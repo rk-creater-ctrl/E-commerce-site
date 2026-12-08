@@ -42,7 +42,7 @@ function rateLimit(req, res, next) {
 // Called when the widget opens: greets and (if logged in) lists recent orders to pick from.
 router.post('/start', rateLimit, optionalAuth, async (req, res) => {
   try {
-    await store.syncFromMongo();
+    await store.syncFromDb();
     let { sessionId } = req.body || {};
     if (typeof sessionId !== 'string' || !/^[\w-]{8,64}$/.test(sessionId)) sessionId = crypto.randomUUID();
     const user = req.user ? { email: req.user.email, name: req.user.name } : null;
@@ -56,7 +56,7 @@ router.post('/start', rateLimit, optionalAuth, async (req, res) => {
 
 router.post('/message', rateLimit, optionalAuth, async (req, res) => {
   try {
-    await store.syncFromMongo();
+    await store.syncFromDb();
     let { sessionId, message } = req.body || {};
     if (typeof sessionId !== 'string' || !/^[\w-]{8,64}$/.test(sessionId)) sessionId = crypto.randomUUID();
     if (typeof message !== 'string' || message.length > 1000) {
@@ -64,7 +64,7 @@ router.post('/message', rateLimit, optionalAuth, async (req, res) => {
     }
     const user = req.user ? { email: req.user.email, name: req.user.name } : null;
     const result = await agent.handle({ sessionId, message, user });
-    await store.flushToMongo();
+    await store.flushToDb();
     res.json({ sessionId, ...result });
   } catch (err) {
     console.error('chat error:', err.message);
@@ -75,7 +75,7 @@ router.post('/message', rateLimit, optionalAuth, async (req, res) => {
 // ---- Admin ----
 router.get('/admin/cancellations', requireAdmin, async (req, res) => {
   try {
-    await store.syncFromMongo();
+    await store.syncFromDb();
     res.json(store.listCancellations(req.query.status));
   } catch (err) {
     console.error('chat cancellation list error:', err.message);
@@ -85,7 +85,7 @@ router.get('/admin/cancellations', requireAdmin, async (req, res) => {
 
 router.get('/admin/enquiries', requireAdmin, async (req, res) => {
   try {
-    await store.syncFromMongo();
+    await store.syncFromDb();
     res.json(store.listEnquiries(req.query.status));
   } catch (err) {
     console.error('chat enquiry list error:', err.message);
@@ -107,7 +107,7 @@ router.get('/admin/order/:number', requireAdmin, async (req, res) => {
 
 router.post('/admin/cancellations/:id/approve', requireAdmin, async (req, res) => {
   try {
-    await store.syncFromMongo();
+    await store.syncFromDb();
     const reqItem = store.getCancellation(req.params.id);
     if (!reqItem) return res.status(404).json({ error: 'Request not found' });
     if (reqItem.status !== 'pending') return res.status(409).json({ error: `Already ${reqItem.status}` });
@@ -128,7 +128,7 @@ router.post('/admin/cancellations/:id/approve', requireAdmin, async (req, res) =
       adminNote: note,
       decidedBy: req.user.email || 'admin'
     });
-    await store.flushToMongo();
+    await store.flushToDb();
     if (router.broadcast) router.broadcast('order:cancelled', { orderNumber: order.orderNumber });
     res.json({
       request: updated,
@@ -143,7 +143,7 @@ router.post('/admin/cancellations/:id/approve', requireAdmin, async (req, res) =
 
 router.post('/admin/cancellations/:id/reject', requireAdmin, async (req, res) => {
   try {
-    await store.syncFromMongo();
+    await store.syncFromDb();
     const reqItem = store.getCancellation(req.params.id);
     if (!reqItem) return res.status(404).json({ error: 'Request not found' });
     if (reqItem.status !== 'pending') return res.status(409).json({ error: `Already ${reqItem.status}` });
@@ -153,7 +153,7 @@ router.post('/admin/cancellations/:id/reject', requireAdmin, async (req, res) =>
       adminNote: note,
       decidedBy: req.user.email || 'admin'
     });
-    await store.flushToMongo();
+    await store.flushToDb();
     res.json(updated);
   } catch (err) {
     console.error('chat cancellation rejection error:', err.message);
@@ -163,10 +163,10 @@ router.post('/admin/cancellations/:id/reject', requireAdmin, async (req, res) =>
 
 router.patch('/admin/enquiries/:id/resolve', requireAdmin, async (req, res) => {
   try {
-    await store.syncFromMongo();
+    await store.syncFromDb();
     const item = store.updateEnquiry(req.params.id, { status: 'resolved' });
     if (!item) return res.status(404).json({ error: 'Enquiry not found' });
-    await store.flushToMongo();
+    await store.flushToDb();
     res.json(item);
   } catch (err) {
     console.error('chat enquiry resolution error:', err.message);
