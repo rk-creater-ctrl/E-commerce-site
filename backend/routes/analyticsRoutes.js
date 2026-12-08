@@ -4,6 +4,18 @@ const { requireAdmin } = require('../middleware/auth');
 
 const router = express.Router();
 
+function getDeliveredTimestamp(order) {
+  const history = Array.isArray(order?.statusHistory) ? order.statusHistory : [];
+  for (let i = history.length - 1; i >= 0; i -= 1) {
+    if (history[i]?.status === 'Delivered' && history[i]?.timestamp) {
+      const ts = new Date(history[i].timestamp).getTime();
+      if (Number.isFinite(ts)) return ts;
+    }
+  }
+  const fallback = new Date(order?.updatedAt || order?.createdAt).getTime();
+  return Number.isFinite(fallback) ? fallback : 0;
+}
+
 router.get('/', requireAdmin, async (_req, res) => {
   try {
     const [orders, products, coupons, reviews, customers] = await Promise.all([
@@ -14,18 +26,20 @@ router.get('/', requireAdmin, async (_req, res) => {
       store.getCustomersWithStats()
     ]);
 
-    const validOrders = orders.filter((o) => o.status !== 'Cancelled');
+    const deliveredOrders = orders.filter((o) => o.status === 'Delivered');
     const now = new Date();
     const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
 
-    const todayOrders = validOrders.filter((o) => new Date(o.createdAt).getTime() >= startOfToday);
-    const todayRevenue = todayOrders.reduce((sum, o) => sum + Number(o.totalAmount || 0), 0);
-    const totalRevenue = validOrders.reduce((sum, o) => sum + Number(o.totalAmount || 0), 0);
-    const avgOrderValue = validOrders.length > 0 ? Math.round(totalRevenue / validOrders.length) : 0;
+    const todayDeliveredOrders = deliveredOrders.filter(
+      (o) => getDeliveredTimestamp(o) >= startOfToday
+    );
+    const todayRevenue = todayDeliveredOrders.reduce((sum, o) => sum + Number(o.totalAmount || 0), 0);
+    const totalRevenue = deliveredOrders.reduce((sum, o) => sum + Number(o.totalAmount || 0), 0);
+    const avgOrderValue =
+      deliveredOrders.length > 0 ? Math.round(totalRevenue / deliveredOrders.length) : 0;
 
     const liveStatuses = ['Pending', 'Accepted', 'Preparing', 'Out for Delivery'];
     const liveOrders = orders.filter((o) => liveStatuses.includes(o.status));
-    const deliveredOrders = orders.filter((o) => o.status === 'Delivered');
     const activeCoupons = coupons.filter((c) => c.isActive && new Date(c.validUntil) >= now);
 
     const avgRating =
@@ -33,15 +47,15 @@ router.get('/', requireAdmin, async (_req, res) => {
         ? Number((reviews.reduce((s, r) => s + Number(r.rating || 5), 0) / reviews.length).toFixed(1))
         : 5.0;
 
-    // 7-day daily chart
+    // 7-day daily chart (counted only once delivered)
     const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
     const weeklySeries = [];
     for (let i = 6; i >= 0; i--) {
       const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
       const dayStart = d.getTime();
       const dayEnd = dayStart + 86400000;
-      const dayOrders = validOrders.filter((o) => {
-        const t = new Date(o.createdAt).getTime();
+      const dayOrders = deliveredOrders.filter((o) => {
+        const t = getDeliveredTimestamp(o);
         return t >= dayStart && t < dayEnd;
       });
       weeklySeries.push({
@@ -67,7 +81,7 @@ router.get('/', requireAdmin, async (_req, res) => {
       }
     }
 
-    // Category revenue & Top products
+    // Category revenue & Top products (only delivered orders)
     const prodCategoryLookup = {};
     for (const p of products) {
       prodCategoryLookup[String(p._id)] = p.category || 'Sweets';
@@ -76,7 +90,7 @@ router.get('/', requireAdmin, async (_req, res) => {
 
     const catMap = {};
     const prodMap = {};
-    for (const order of validOrders) {
+    for (const order of deliveredOrders) {
       for (const item of order.items || []) {
         if (!prodMap[item.name]) {
           prodMap[item.name] = { name: item.name, image: item.image, units: 0, revenue: 0 };
@@ -100,9 +114,9 @@ router.get('/', requireAdmin, async (_req, res) => {
     res.json({
       kpis: {
         todayRevenue,
-        todayOrderCount: todayOrders.length,
+        todayOrderCount: todayDeliveredOrders.length,
         totalRevenue,
-        totalOrders: validOrders.length,
+        totalOrders: deliveredOrders.length,
         avgOrderValue,
         liveOrderCount: liveOrders.length,
         deliveredOrderCount: deliveredOrders.length,

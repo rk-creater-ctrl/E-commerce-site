@@ -1296,7 +1296,7 @@ export default function App() {
                 </div>
                 <h2>₹{Number(kpis.todayRevenue || 0).toLocaleString('en-IN')}</h2>
                 <p className="kpi-foot">
-                  <strong>{kpis.todayOrderCount || 0} orders</strong> placed today <span className="pill-up">LIVE</span>
+                  <strong>{kpis.todayOrderCount || 0} orders</strong> delivered today <span className="pill-up">LIVE</span>
                 </p>
               </div>
 
@@ -1307,7 +1307,7 @@ export default function App() {
                 </div>
                 <h2>₹{Number(kpis.totalRevenue || 0).toLocaleString('en-IN')}</h2>
                 <p className="kpi-foot">
-                  Avg Order Value: <strong>₹{kpis.avgOrderValue || 0}</strong> ({kpis.totalOrders || 0} total)
+                  Avg Order Value: <strong>₹{kpis.avgOrderValue || 0}</strong> ({kpis.deliveredOrderCount || 0} delivered)
                 </p>
               </div>
 

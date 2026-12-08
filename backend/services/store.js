@@ -1710,7 +1710,9 @@ async function getCustomersWithStats() {
     }
     const entry = map.get(key);
     entry.totalOrders += 1;
-    entry.totalSpent += Number(o.totalAmount || 0);
+    if (o.status === 'Delivered') {
+      entry.totalSpent += Number(o.totalAmount || 0);
+    }
     if (!entry.phone && o.user?.phone) entry.phone = o.user.phone;
     if (!entry.lastOrderAt || new Date(o.createdAt) > new Date(entry.lastOrderAt)) {
       entry.lastOrderAt = o.createdAt;

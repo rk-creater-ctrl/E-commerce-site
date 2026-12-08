@@ -70,8 +70,8 @@ export default function UserProfileModal({
     setPincode(user?.savedAddress?.pincode || '486001');
   }, [user]);
 
-  const validOrders = ordersList.filter((o) => o.status !== 'Cancelled');
-  const totalSpent = validOrders.reduce((sum, o) => sum + Number(o.totalAmount || 0), 0);
+  const deliveredOrders = ordersList.filter((o) => o.status === 'Delivered');
+  const totalSpent = deliveredOrders.reduce((sum, o) => sum + Number(o.totalAmount || 0), 0);
 
   const handleSave = async (e) => {
     e.preventDefault();
