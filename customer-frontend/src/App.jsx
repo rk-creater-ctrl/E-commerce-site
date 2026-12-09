@@ -45,6 +45,7 @@ import ReviewsModal from './components/ReviewsModal';
 import ChatWidget from './components/ChatWidget';
 import UserProfileModal from './components/UserProfileModal';
 import AboutUsPage from './components/AboutUsPage';
+import { TypewriterText, useScrollReveal } from './components/MotionPrimitives';
 
 const MIND_CATEGORIES = [
   { id: 'All', label: 'All Menu', img: '/uploads/images/kaju-katli.jpg' },
@@ -142,6 +143,7 @@ export default function App() {
   const [toast, setToast] = useState('');
   const [orderConfirmation, setOrderConfirmation] = useState(null);
   const menuRef = useRef(null);
+  const appRef = useRef(null);
 
   useEffect(() => {
     if (!mobileMenuOpen) return undefined;
@@ -434,6 +436,8 @@ export default function App() {
   const cartCount = cart.reduce((s, i) => s + i.quantity, 0);
   const cartTotal = cart.reduce((s, i) => s + i.unitPrice * i.quantity, 0);
 
+  useScrollReveal(appRef, [view, selectedCategory, search, filteredProducts.length, reviews.length]);
+
   const handleMenuNavigation = () => {
     setView('menu');
     window.requestAnimationFrame(() => {
@@ -453,7 +457,7 @@ export default function App() {
   }
 
   return (
-    <div className="sw-app">
+    <div className="sw-app" ref={appRef}>
       {toast && <div className="sw-toast">{toast}</div>}
       {orderConfirmation && (
         <div className="sw-order-success-toast" role="status" aria-live="polite">
@@ -924,7 +928,7 @@ export default function App() {
           />
         </main>
       ) : view === 'about' ? (
-        <main className="sw-container">
+        <main className="sw-ab-main">
           <AboutUsPage
             storeInfo={storeInfo}
             onExploreMenu={() => {
@@ -944,6 +948,8 @@ export default function App() {
           <section className="sw-hero">
             <div className="sw-container">
               <div className="sw-hero-orange-card">
+                <span className="sw-hero-sparkle s1" aria-hidden="true">✦</span>
+                <span className="sw-hero-sparkle s2" aria-hidden="true">✧</span>
                 <div className="sw-hero-left">
                   <span className="sw-hero-pill">
                     <Zap size={13} />{' '}
@@ -951,9 +957,17 @@ export default function App() {
                       ? `20-Min Express Delivery to ${selectedAddress.label} (${selectedAddress.street})`
                       : `${storeInfo?.shopTagline || 'Making Moments'} • ${storeInfo?.shopCategory || 'Bakery | Restaurant | Dairy | Snacks'}`}
                   </span>
-                  <h1>
-                    Fresh Mithai, Eggless Cakes, Dry Fruits &amp; Dairy Delights.
-                  </h1>
+                  <TypewriterText
+                    as="h1"
+                    startOnMount
+                    delayPerChar={40}
+                    lineGap={140}
+                    ariaLabel="Fresh Mithai, Eggless Cakes, Dry Fruits & Dairy Delights."
+                    lines={[
+                      { text: 'Fresh Mithai, Eggless Cakes,' },
+                      { text: 'Dry Fruits & Dairy Delights.', className: 'sw-hero-typing-accent' },
+                    ]}
+                  />
                   <p>
                     Order handcrafted <strong>Sweets, Cakes, Dry Fruits, Gift Hampers, Namkeen, Cookies, Breads, Rusks, Kulfi &amp; Ice Cream</strong> freshly made at <strong>Tansen Complex, Sirmour Chowk, Rewa</strong>.
                   </p>
@@ -1008,7 +1022,7 @@ export default function App() {
           >
             {/* SWIGGY DEALS FOR YOU CAROUSEL */}
             {coupons.length > 0 && (
-              <section className="sw-deals-sec">
+              <section className="sw-deals-sec sw-reveal">
                 <h2>Deals for you</h2>
                 <div className="sw-deals-row">
                   {coupons.map((c) => (
@@ -1040,7 +1054,7 @@ export default function App() {
             </div>
 
             {/* SWIGGY "WHAT'S ON YOUR MIND?" CIRCULAR CATEGORIES */}
-            <section className="sw-mind-sec">
+            <section className="sw-mind-sec sw-reveal">
               <h2>What&apos;s on your mind?</h2>
               <div className="sw-mind-row">
                 {MIND_CATEGORIES.map((cat) => (
@@ -1060,14 +1074,22 @@ export default function App() {
             </section>
 
             {isSweetsCategory && (
-              <section className="sw-premium-sweets" aria-labelledby="premium-sweets-title">
+              <section className="sw-premium-sweets sw-reveal" aria-labelledby="premium-sweets-title">
                 <div className="sw-premium-sweets-copy">
                   <span className="sw-premium-sweets-kicker">
                     <Award size={14} /> SMALL-BATCH · HANDCRAFTED
                   </span>
-                  <h2 id="premium-sweets-title">
-                    A little piece of <em>tradition.</em>
-                  </h2>
+                  <TypewriterText
+                    as="h2"
+                    id="premium-sweets-title"
+                    className="sw-premium-sweets-heading"
+                    delayPerChar={48}
+                    lineGap={140}
+                    lines={[
+                      { text: 'A little piece of ' },
+                      { text: 'tradition.', className: 'sw-premium-sweets-em' },
+                    ]}
+                  />
                   <p>
                     Handcrafted mithai, made fresh with time-honoured recipes and ingredients
                     worthy of every celebration.
@@ -1147,11 +1169,11 @@ export default function App() {
 
             {/* CUSTOMER REVIEWS */}
             {reviews.length > 0 && (
-              <section className="sw-reviews-sec">
+              <section className="sw-reviews-sec sw-reveal">
                 <h2>Customer Reviews &amp; Ratings</h2>
                 <div className="sw-rev-grid">
-                  {reviews.slice(0, 4).map((r) => (
-                    <div className="sw-rev-card" key={r._id}>
+                  {reviews.slice(0, 4).map((r, idx) => (
+                    <div className="sw-rev-card sw-reveal" style={{ transitionDelay: `${idx * 70}ms` }} key={r._id}>
                       <div className="sw-rev-top">
                         <strong>{r.userName}</strong>
                         <span className="rev-green-pill">
@@ -1172,7 +1194,7 @@ export default function App() {
             )}
 
             {/* TRUST STRIP */}
-            <section className="sw-trust-grid">
+            <section className="sw-trust-grid sw-reveal">
               <div className="sw-trust-item">
                 <Award size={22} color="#FF5200" />
                 <div>

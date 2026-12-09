@@ -54,7 +54,7 @@ export default function ProductCard({
 
   return (
     <article
-      className={`sw-prod-card ${premium ? 'sw-premium-sweet-card' : ''} ${
+      className={`sw-prod-card sw-prod-animate ${premium ? 'sw-premium-sweet-card' : ''} ${
         !product.inStock ? 'soldout' : ''
       }`}
     >
