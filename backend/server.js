@@ -24,7 +24,12 @@ const server = http.createServer(app);
 let initPromise = null;
 let nextSchemaRetryAt = 0;
 async function ensureInitialized() {
-  if (getStorageMode() === 'supabase-schema-pending' && Date.now() >= nextSchemaRetryAt) {
+  if (
+    !process.env.DB_DATA_FILE &&
+    supabase.isConfigured() &&
+    getStorageMode() !== 'supabase' &&
+    Date.now() >= nextSchemaRetryAt
+  ) {
     initPromise = null;
   }
   if (!initPromise) {

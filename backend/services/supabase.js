@@ -29,7 +29,7 @@ function isSchemaReady() {
   return lastSchemaReady === true;
 }
 
-async function request(method, pathAndQuery, { body = undefined, prefer = '', timeoutMs = 10000 } = {}) {
+async function request(method, pathAndQuery, { body = undefined, prefer = '', timeoutMs = 15000 } = {}) {
   const { url, secretKey } = getConfig();
   if (!url || !secretKey) {
     const err = new Error('Supabase environment variables are not configured.');
@@ -37,52 +37,63 @@ async function request(method, pathAndQuery, { body = undefined, prefer = '', ti
     throw err;
   }
 
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    const headers = {
-      apikey: secretKey,
-      Authorization: `Bearer ${secretKey}`,
-      Accept: 'application/json'
-    };
-    if (body !== undefined) {
-      headers['Content-Type'] = 'application/json';
-    }
-    if (prefer) {
-      headers.Prefer = prefer;
-    }
-
-    const res = await fetch(`${url}/rest/v1/${pathAndQuery.replace(/^\//, '')}`, {
-      method,
-      headers,
-      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
-      signal: controller.signal
-    });
-
-    const text = await res.text();
-    let parsed = null;
-    if (text) {
-      try {
-        parsed = JSON.parse(text);
-      } catch {
-        parsed = text;
+  const maxAttempts = method === 'GET' ? 2 : 1;
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    const attemptTimeout = method === 'GET' && attempt === 0 ? Math.min(timeoutMs, 7500) : timeoutMs;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), attemptTimeout);
+    try {
+      const headers = {
+        apikey: secretKey,
+        Authorization: `Bearer ${secretKey}`,
+        Accept: 'application/json'
+      };
+      if (body !== undefined) {
+        headers['Content-Type'] = 'application/json';
       }
-    }
+      if (prefer) {
+        headers.Prefer = prefer;
+      }
 
-    if (!res.ok) {
-      const msg =
-        (parsed && typeof parsed === 'object' && (parsed.message || parsed.error || parsed.hint)) ||
-        `Supabase HTTP ${res.status}`;
-      const err = new Error(msg);
-      err.status = res.status;
-      err.code = parsed && typeof parsed === 'object' ? parsed.code : undefined;
-      err.details = parsed && typeof parsed === 'object' ? parsed.details : undefined;
+      const res = await fetch(`${url}/rest/v1/${pathAndQuery.replace(/^\//, '')}`, {
+        method,
+        headers,
+        ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+        signal: controller.signal
+      });
+
+      const text = await res.text();
+      let parsed = null;
+      if (text) {
+        try {
+          parsed = JSON.parse(text);
+        } catch {
+          parsed = text;
+        }
+      }
+
+      if (!res.ok) {
+        const msg =
+          (parsed && typeof parsed === 'object' && (parsed.message || parsed.error || parsed.hint)) ||
+          `Supabase HTTP ${res.status}`;
+        const err = new Error(msg);
+        err.status = res.status;
+        err.code = parsed && typeof parsed === 'object' ? parsed.code : undefined;
+        err.details = parsed && typeof parsed === 'object' ? parsed.details : undefined;
+        throw err;
+      }
+
+      return parsed;
+    } catch (err) {
+      const transientNetworkErr = !err?.status;
+      if (transientNetworkErr && attempt + 1 < maxAttempts) {
+        await new Promise((resolve) => setTimeout(resolve, 120));
+        continue;
+      }
       throw err;
+    } finally {
+      clearTimeout(timer);
     }
-
-    return parsed;
-  } finally {
-    clearTimeout(timer);
   }
 }
 
@@ -99,14 +110,18 @@ function encodeFilterValue(val) {
   return encodeURIComponent(String(val));
 }
 
-async function select(table, { select: cols = '*', filters = [], order = '', limit = null } = {}) {
+async function select(table, { select: cols = '*', filters = [], order = '', limit = null, timeoutMs } = {}) {
   const queryParts = [`select=${encodeURIComponent(cols)}`];
   for (const f of filters) {
     if (f) queryParts.push(f);
   }
   if (order) queryParts.push(`order=${encodeURIComponent(order)}`);
   if (limit !== null && limit !== undefined) queryParts.push(`limit=${Number(limit)}`);
-  const rows = await request('GET', `${table}?${queryParts.join('&')}`);
+  const rows = await request(
+    'GET',
+    `${table}?${queryParts.join('&')}`,
+    timeoutMs ? { timeoutMs } : undefined
+  );
   return Array.isArray(rows) ? rows : [];
 }
 
@@ -179,7 +194,9 @@ async function getStatus() {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 8000);
   try {
-    const response = await fetch(`${url}/rest/v1/`, {
+    const probePath =
+      lastSchemaReady === true ? `${url}/rest/v1/products?select=id&limit=1` : `${url}/rest/v1/`;
+    const response = await fetch(probePath, {
       headers: {
         apikey: secretKey,
         Authorization: `Bearer ${secretKey}`

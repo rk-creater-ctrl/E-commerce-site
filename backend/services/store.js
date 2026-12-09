@@ -333,115 +333,132 @@ function rowToReview(row) {
 }
 
 // ---------- SEEDING & INITIALIZATION ----------
-async function ensureSupabaseSeeded() {
+async function ensureSupabaseSeeded(preloadedProducts = null) {
   const seed = createSeedData();
-  const existingProducts = await supabase.select('products', { select: 'id,category' });
+  const [existingProducts, existingCfg, syncRow, chatRow] = await Promise.all([
+    Array.isArray(preloadedProducts)
+      ? Promise.resolve(preloadedProducts)
+      : supabase.select('products', { select: 'id,category' }),
+    supabase.selectOne('delivery_config', { filters: ['id=eq.default'] }),
+    supabase.selectOne('sync_state', { select: 'id', filters: ['id=eq.global'] }),
+    supabase.selectOne('chat_data', { select: 'id', filters: ['id=eq.default'] })
+  ]);
+
+  const tasks = [];
   if (existingProducts.length === 0) {
-    await supabase.insert(
-      'products',
-      seed.products.map((p) => productToRow(p, true)),
-      { upsert: true, onConflict: 'id' }
+    tasks.push(
+      supabase
+        .insert(
+          'products',
+          seed.products.map((p) => productToRow(p, true)),
+          { upsert: true, onConflict: 'id' }
+        )
+        .then(() =>
+          supabase.insert(
+            'coupons',
+            seed.coupons.map((c) => ({
+              id: String(c._id),
+              code: c.code,
+              discount_type: c.discountType,
+              discount_value: Number(c.discountValue),
+              min_order_amount: Number(c.minOrderAmount || 0),
+              max_discount: c.maxDiscount ?? null,
+              description: c.description || '',
+              valid_until: c.validUntil,
+              is_active: c.isActive !== false,
+              usage_count: Number(c.usageCount || 0),
+              created_at: c.createdAt,
+              updated_at: c.updatedAt
+            })),
+            { upsert: true, onConflict: 'id' }
+          )
+        )
+        .then(() => {
+          console.log('🌱 Seeded Supabase with initial Radha Swami Sweets catalog & coupons.');
+        })
     );
-    await supabase.insert(
-      'coupons',
-      seed.coupons.map((c) => ({
-        id: String(c._id),
-        code: c.code,
-        discount_type: c.discountType,
-        discount_value: Number(c.discountValue),
-        min_order_amount: Number(c.minOrderAmount || 0),
-        max_discount: c.maxDiscount ?? null,
-        description: c.description || '',
-        valid_until: c.validUntil,
-        is_active: c.isActive !== false,
-        usage_count: Number(c.usageCount || 0),
-        created_at: c.createdAt,
-        updated_at: c.updatedAt
-      })),
-      { upsert: true, onConflict: 'id' }
-    );
-    console.log('🌱 Seeded Supabase with initial Radha Swami Sweets catalog & coupons.');
   } else {
     const existingCats = new Set(existingProducts.map((p) => p.category));
     const missing = seed.products.filter((p) => !existingCats.has(p.category));
     if (missing.length) {
-      await supabase.insert(
-        'products',
-        missing.map((p) => productToRow(p, true)),
-        { upsert: true, onConflict: 'id' }
+      tasks.push(
+        supabase.insert(
+          'products',
+          missing.map((p) => productToRow(p, true)),
+          { upsert: true, onConflict: 'id' }
+        )
       );
     }
   }
 
-  const existingCfg = await supabase.selectOne('delivery_config', {
-    filters: ['id=eq.default']
-  });
   if (!existingCfg) {
     const cfg = seed.deliveryConfig;
-    await supabase.insert(
-      'delivery_config',
-      {
-        id: 'default',
-        shop_name: cfg.shopName,
-        shop_tagline: cfg.shopTagline,
-        shop_category: cfg.shopCategory,
-        shop_address: cfg.shopAddress,
-        contact_phones: cfg.contactPhones,
-        instagram_handle: cfg.instagramHandle,
-        instagram_url: cfg.instagramUrl,
-        shop_lat: cfg.shopLat,
-        shop_lng: cfg.shopLng,
-        is_store_open: cfg.isStoreOpen,
-        cash_on_delivery_enabled: cfg.cashOnDeliveryEnabled,
-        base_distance_km: cfg.baseDistanceKm,
-        base_fee: cfg.baseFee,
-        per_km_fee: cfg.perKmFee,
-        packaging_charge: cfg.packagingCharge,
-        free_delivery_enabled: cfg.freeDeliveryEnabled,
-        free_delivery_min_order: cfg.freeDeliveryMinOrder,
-        max_delivery_distance_km: cfg.maxDeliveryDistanceKm,
-        brand_v3_migrated: true,
-        admin_password_hash: '',
-        admin_password_salt: '',
-        updated_at: new Date().toISOString()
-      },
-      { upsert: true, onConflict: 'id' }
+    tasks.push(
+      supabase.insert(
+        'delivery_config',
+        {
+          id: 'default',
+          shop_name: cfg.shopName,
+          shop_tagline: cfg.shopTagline,
+          shop_category: cfg.shopCategory,
+          shop_address: cfg.shopAddress,
+          contact_phones: cfg.contactPhones,
+          instagram_handle: cfg.instagramHandle,
+          instagram_url: cfg.instagramUrl,
+          shop_lat: cfg.shopLat,
+          shop_lng: cfg.shopLng,
+          is_store_open: cfg.isStoreOpen,
+          cash_on_delivery_enabled: cfg.cashOnDeliveryEnabled,
+          base_distance_km: cfg.baseDistanceKm,
+          base_fee: cfg.baseFee,
+          per_km_fee: cfg.perKmFee,
+          packaging_charge: cfg.packagingCharge,
+          free_delivery_enabled: cfg.freeDeliveryEnabled,
+          free_delivery_min_order: cfg.freeDeliveryMinOrder,
+          max_delivery_distance_km: cfg.maxDeliveryDistanceKm,
+          brand_v3_migrated: true,
+          admin_password_hash: '',
+          admin_password_salt: '',
+          updated_at: new Date().toISOString()
+        },
+        { upsert: true, onConflict: 'id' }
+      )
     );
   }
 
-  const syncRow = await supabase.selectOne('sync_state', {
-    select: 'id',
-    filters: ['id=eq.global']
-  });
   if (!syncRow) {
-    await supabase.insert(
-      'sync_state',
-      {
-        id: 'global',
-        version: 1,
-        last_event: { event: 'init', version: 1, timestamp: Date.now() },
-        events: [],
-        updated_at: new Date().toISOString()
-      },
-      { upsert: true, onConflict: 'id' }
+    tasks.push(
+      supabase.insert(
+        'sync_state',
+        {
+          id: 'global',
+          version: 1,
+          last_event: { event: 'init', version: 1, timestamp: Date.now() },
+          events: [],
+          updated_at: new Date().toISOString()
+        },
+        { upsert: true, onConflict: 'id' }
+      )
     );
   }
 
-  const chatRow = await supabase.selectOne('chat_data', {
-    select: 'id',
-    filters: ['id=eq.default']
-  });
   if (!chatRow) {
-    await supabase.insert(
-      'chat_data',
-      {
-        id: 'default',
-        cancellations: [],
-        enquiries: [],
-        updated_at: new Date().toISOString()
-      },
-      { upsert: true, onConflict: 'id' }
+    tasks.push(
+      supabase.insert(
+        'chat_data',
+        {
+          id: 'default',
+          cancellations: [],
+          enquiries: [],
+          updated_at: new Date().toISOString()
+        },
+        { upsert: true, onConflict: 'id' }
+      )
     );
+  }
+
+  if (tasks.length > 0) {
+    await Promise.all(tasks);
   }
 }
 
@@ -451,32 +468,42 @@ async function initDataStore() {
   }
 
   if (!process.env.DB_DATA_FILE && supabase.isConfigured()) {
-    try {
-      await supabase.select('products', { select: 'id', limit: 1 });
-      useSupabase = true;
-      schemaPending = false;
-      supabase.setActive(true, true);
-      await ensureSupabaseSeeded();
-      console.log('✅ Connected to Supabase PostgreSQL REST API:', process.env.SUPABASE_URL);
-      return;
-    } catch (err) {
-      useSupabase = false;
-      if (supabase.isMissingSchemaError(err)) {
-        schemaPending = true;
-        supabase.setActive(false, false);
-        console.warn(
-          '⚠️ Supabase connected, but tables are missing yet. Run backend/supabase/schema.sql once in Supabase Dashboard -> SQL Editor.'
-        );
-      } else {
+    let lastErr = null;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const existingProducts = await supabase.select('products', {
+          select: 'id,category',
+          timeoutMs: 12000
+        });
+        useSupabase = true;
         schemaPending = false;
-        supabase.setActive(false, null);
-        console.warn(
-          `📦 Supabase unreachable (${err.message}) — falling back to persistent JSON document database.`
-        );
+        supabase.setActive(true, true);
+        await ensureSupabaseSeeded(existingProducts);
+        console.log('✅ Connected to Supabase PostgreSQL REST API:', process.env.SUPABASE_URL);
+        return;
+      } catch (err) {
+        lastErr = err;
+        if (supabase.isMissingSchemaError(err) || attempt === 1) break;
+        await new Promise((resolve) => setTimeout(resolve, 400));
       }
-      loadLocalDb();
-      return;
     }
+
+    useSupabase = false;
+    if (lastErr && supabase.isMissingSchemaError(lastErr)) {
+      schemaPending = true;
+      supabase.setActive(false, false);
+      console.warn(
+        '⚠️ Supabase connected, but tables are missing yet. Run backend/supabase/schema.sql once in Supabase Dashboard -> SQL Editor.'
+      );
+    } else {
+      schemaPending = false;
+      supabase.setActive(false, null);
+      console.warn(
+        `📦 Supabase unreachable (${lastErr?.message || 'unknown error'}) — falling back to persistent JSON document database.`
+      );
+    }
+    loadLocalDb();
+    return;
   }
 
   useSupabase = false;

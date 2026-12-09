@@ -22,7 +22,8 @@ import {
   X,
   Phone,
   ShoppingBag,
-  User as UserIcon
+  User as UserIcon,
+  Info
 } from 'lucide-react';
 import {
   apiRequest,
@@ -43,6 +44,7 @@ import OrderTracker from './components/OrderTracker';
 import ReviewsModal from './components/ReviewsModal';
 import ChatWidget from './components/ChatWidget';
 import UserProfileModal from './components/UserProfileModal';
+import AboutUsPage from './components/AboutUsPage';
 
 const MIND_CATEGORIES = [
   { id: 'All', label: 'All Menu', img: '/uploads/images/kaju-katli.jpg' },
@@ -149,6 +151,12 @@ export default function App() {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [mobileMenuOpen]);
+
+  const handleOpenAboutUs = () => {
+    setView('about');
+    setMobileMenuOpen(false);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
 
   const handleHamburgerCategorySelect = (categoryId) => {
     setSelectedCategory(categoryId);
@@ -526,6 +534,14 @@ export default function App() {
 
             <button
               type="button"
+              className={`sw-head-btn sw-desktop-nav-action ${view === 'about' ? 'active' : ''}`}
+              onClick={handleOpenAboutUs}
+            >
+              <Info size={17} /> About Us
+            </button>
+
+            <button
+              type="button"
               className="sw-head-btn sw-desktop-nav-action"
               onClick={() => setHelpChatOpen(true)}
             >
@@ -735,6 +751,14 @@ export default function App() {
                   </button>
                   <button
                     type="button"
+                    className={`sw-drawer-nav-item ${view === 'about' ? 'active' : ''}`}
+                    onClick={handleOpenAboutUs}
+                  >
+                    <Info size={18} />
+                    <span>About Us &amp; Our Story</span>
+                  </button>
+                  <button
+                    type="button"
                     className={`sw-drawer-nav-item ${view === 'track' ? 'active' : ''}`}
                     onClick={() => {
                       setView('track');
@@ -897,6 +921,21 @@ export default function App() {
             onSelectOrder={(o) => setActiveTrackedOrder(o)}
             onRequireAuth={() => setAuthModalOpen(true)}
             onBackToMenu={() => setView('menu')}
+          />
+        </main>
+      ) : view === 'about' ? (
+        <main className="sw-container">
+          <AboutUsPage
+            storeInfo={storeInfo}
+            onExploreMenu={() => {
+              setView('menu');
+              setTimeout(() => {
+                menuRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+              }, 60);
+            }}
+            onSelectCategory={(cat) => handleHamburgerCategorySelect(cat)}
+            onOpenHelp={() => setHelpChatOpen(true)}
+            onOpenAddress={() => setAddressModalOpen(true)}
           />
         </main>
       ) : (
@@ -1239,6 +1278,9 @@ export default function App() {
           </div>
           <div className="sw-footer-contact-col">
             <div className="sw-footer-links">
+              <button type="button" className="sw-footer-about-btn" onClick={handleOpenAboutUs}>
+                About Us
+              </button>
               {(storeInfo?.contactPhones || ['9755310549', '9630093056']).map((phone) => (
                 <a key={phone} href={`tel:+91${phone}`}>
                   📞 {phone}
