@@ -142,8 +142,18 @@ export default function App() {
   const [reviewProduct, setReviewProduct] = useState(null);
   const [toast, setToast] = useState('');
   const [orderConfirmation, setOrderConfirmation] = useState(null);
+  const [navScrolled, setNavScrolled] = useState(false);
   const menuRef = useRef(null);
   const appRef = useRef(null);
+
+  useEffect(() => {
+    const onScroll = () => {
+      setNavScrolled(window.scrollY > 14);
+    };
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
 
   useEffect(() => {
     if (!mobileMenuOpen) return undefined;
@@ -487,26 +497,34 @@ export default function App() {
       {/* VIBRANT ORANGE TOP OFFER RIBBON */}
       <div className="sw-top-promo-ribbon">
         <div className="sw-container sw-ribbon-inner">
-          <span>
-            ✨ {storeInfo?.shopName || 'Radha Swami Sweets'} •{' '}
-            {storeInfo?.shopCategory || 'Bakery | Restaurant | Dairy | Snacks'} •{' '}
-            {storeInfo?.shopTagline || 'Making Moments'}
+          <span className="sw-ribbon-brand">
+            <span className="sw-ribbon-live-dot" aria-hidden="true" />
+            {storeInfo?.shopName || 'Radha Swami Sweets'} ·{' '}
+            {storeInfo?.shopCategory || 'Bakery | Restaurant | Dairy | Snacks'} ·{' '}
+            <em>{storeInfo?.shopTagline || 'Making Moments'}</em>
           </span>
-          <span>
-            📞 {(storeInfo?.contactPhones || ['9755310549', '9630093056']).join(' / ')} • Free Delivery above ₹{storeInfo?.freeDeliveryMinOrder ?? 999}
+          <span className="sw-ribbon-meta">
+            <span>📞 {(storeInfo?.contactPhones || ['9755310549', '9630093056']).join(' / ')}</span>
+            <span className="sw-ribbon-pill">
+              Free Delivery ₹{storeInfo?.freeDeliveryMinOrder ?? 999}+
+            </span>
           </span>
         </div>
       </div>
 
-      {/* REDESIGNED ORANGE & WHITE STICKY NAVBAR */}
-      <header className="sw-navbar">
+      {/* ATTRACTIVE WARM CREAM & SAFFRON STICKY NAVBAR */}
+      <header className={`sw-navbar ${navScrolled ? 'is-scrolled' : ''}`}>
         <div className="sw-nav-inner">
           <div className="sw-nav-left">
             <div className="sw-brand" onClick={() => setView('menu')}>
-              <img className="sw-brand-logo" src="/radha-swami-logo.jpg" alt="Radha Swami Sweets" />
+              <span className="sw-brand-logo-wrap">
+                <img className="sw-brand-logo" src="/radha-swami-logo.jpg" alt="Radha Swami Sweets" />
+              </span>
               <div className="sw-brand-text">
                 <span className="sw-brand-name">{storeInfo?.shopName || 'Radha Swami Sweets'}</span>
-                <small className="sw-brand-tagline">{storeInfo?.shopTagline || 'Making Moments'}</small>
+                <small className="sw-brand-tagline">
+                  {storeInfo?.shopTagline || 'Making Moments'} · Est. 2006
+                </small>
               </div>
             </div>
 
@@ -516,49 +534,53 @@ export default function App() {
               className="sw-location-selector"
               onClick={() => setAddressModalOpen(true)}
             >
-              <MapPin size={17} color="#FF5200" />
+              <span className="sw-loc-pin-badge" aria-hidden="true">
+                <MapPin size={14} />
+              </span>
               <strong className="loc-tag">{selectedAddress ? selectedAddress.label : 'Set Location'}</strong>
               <span className="loc-trunc">
                 {selectedAddress
                   ? `${selectedAddress.street}, ${selectedAddress.city}`
                   : 'Select or GPS-detect address'}
               </span>
-              <ChevronDown size={16} color="#FF5200" />
+              <ChevronDown size={15} color="#FF5200" />
             </button>
           </div>
 
-          <nav className="sw-nav-links">
-            <button
-              type="button"
-              className={`sw-head-btn sw-desktop-nav-action ${view === 'menu' ? 'active' : ''}`}
-              onClick={handleMenuNavigation}
-            >
-              <MenuIcon size={17} /> Menu
-            </button>
+          <nav className="sw-nav-links" aria-label="Primary navigation">
+            <div className="sw-nav-track">
+              <button
+                type="button"
+                className={`sw-head-btn sw-desktop-nav-action ${view === 'menu' ? 'active' : ''}`}
+                onClick={handleMenuNavigation}
+              >
+                <MenuIcon size={16} /> <span>Menu</span>
+              </button>
 
-            <button
-              type="button"
-              className={`sw-head-btn sw-desktop-nav-action ${view === 'about' ? 'active' : ''}`}
-              onClick={handleOpenAboutUs}
-            >
-              <Info size={17} /> About Us
-            </button>
+              <button
+                type="button"
+                className={`sw-head-btn sw-desktop-nav-action ${view === 'about' ? 'active' : ''}`}
+                onClick={handleOpenAboutUs}
+              >
+                <Info size={16} /> <span>About Us</span>
+              </button>
 
-            <button
-              type="button"
-              className="sw-head-btn sw-desktop-nav-action"
-              onClick={() => setHelpChatOpen(true)}
-            >
-              <HelpCircle size={17} /> Help
-            </button>
+              <button
+                type="button"
+                className="sw-head-btn sw-desktop-nav-action"
+                onClick={() => setHelpChatOpen(true)}
+              >
+                <HelpCircle size={16} /> <span>Help</span>
+              </button>
 
-            <button
-              type="button"
-              className={`sw-head-btn sw-desktop-nav-action ${view === 'track' ? 'active' : ''}`}
-              onClick={() => setView('track')}
-            >
-              <Compass size={17} /> Track Order
-            </button>
+              <button
+                type="button"
+                className={`sw-head-btn sw-desktop-nav-action ${view === 'track' ? 'active' : ''}`}
+                onClick={() => setView('track')}
+              >
+                <Compass size={16} /> <span>Track Order</span>
+              </button>
+            </div>
 
             {user ? (
               <div
