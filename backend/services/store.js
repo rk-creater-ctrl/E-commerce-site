@@ -1878,6 +1878,9 @@ async function writeArchiveState(state) {
 }
 
 async function getArchiveOverview() {
+  if (!process.env.CLOUDINARY_CLOUD_NAME && !process.env.CLOUDINARY_URL) {
+    await loadCloudinaryConfigFromStore().catch(() => {});
+  }
   const [orders, archiveState] = await Promise.all([getOrders(null), readArchiveState()]);
   const now = Date.now();
   const completed = orders.filter((o) => ['Delivered', 'Cancelled'].includes(o.status));
@@ -1899,6 +1902,9 @@ async function getArchiveOverview() {
 }
 
 async function archiveOrdersToCloudinary({ olderThanDays = 30 } = {}) {
+  if (!process.env.CLOUDINARY_CLOUD_NAME && !process.env.CLOUDINARY_URL) {
+    await loadCloudinaryConfigFromStore().catch(() => {});
+  }
   if (!cloudinaryArchive.isConfigured()) {
     const err = new Error('Configure Cloudinary Cloud Name, API Key, and API Secret first.');
     err.status = 400;
