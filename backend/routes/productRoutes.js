@@ -1,5 +1,6 @@
 const express = require('express');
 const store = require('../services/store');
+const cloudinaryArchive = require('../services/cloudinaryArchive');
 const { requireAdmin } = require('../middleware/auth');
 
 const router = express.Router();
@@ -27,11 +28,17 @@ router.post('/', requireAdmin, async (req, res) => {
       });
     }
 
+    let resolvedImage = image;
+    if (typeof image === 'string' && image.startsWith('data:image/')) {
+      await store.getArchiveOverview().catch(() => {});
+      resolvedImage = await cloudinaryArchive.uploadImageDataUrl(image, name).catch(() => image);
+    }
+
     const created = await store.createProduct({
       name,
       category,
       description,
-      image,
+      image: resolvedImage,
       badge,
       inStock,
       prepTimeMins,
@@ -49,7 +56,12 @@ router.post('/', requireAdmin, async (req, res) => {
 
 router.put('/:id', requireAdmin, async (req, res) => {
   try {
-    const updated = await store.updateProduct(req.params.id, req.body);
+    const body = { ...(req.body || {}) };
+    if (typeof body.image === 'string' && body.image.startsWith('data:image/')) {
+      await store.getArchiveOverview().catch(() => {});
+      body.image = await cloudinaryArchive.uploadImageDataUrl(body.image, body.name || req.params.id).catch(() => body.image);
+    }
+    const updated = await store.updateProduct(req.params.id, body);
     if (!updated) return res.status(404).json({ error: 'Product not found' });
 
     const allProducts = await store.getProducts();

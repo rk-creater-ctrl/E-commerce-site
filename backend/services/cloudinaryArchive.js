@@ -264,6 +264,41 @@ async function uploadCustomerOrderArchive({ customerKey, customerInfo, newOrders
   };
 }
 
+async function uploadImageDataUrl(dataUrl, label = 'menu-item') {
+  const { cloudName, apiKey, apiSecret } = getCredentials();
+  if (!cloudName || !apiKey || !apiSecret) return dataUrl;
+  const raw = String(dataUrl || '');
+  if (!raw.startsWith('data:image/')) return dataUrl;
+
+  const safeSlug = String(label || 'item')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 40) || 'item';
+  const publicId = `radha-swami-menu/${safeSlug}-${Date.now()}`;
+  const timestamp = Math.floor(Date.now() / 1000);
+  const toSign = `overwrite=true&public_id=${publicId}&timestamp=${timestamp}${apiSecret}`;
+  const signature = crypto.createHash('sha1').update(toSign).digest('hex');
+
+  const form = new FormData();
+  form.append('file', raw);
+  form.append('public_id', publicId);
+  form.append('overwrite', 'true');
+  form.append('timestamp', String(timestamp));
+  form.append('api_key', apiKey);
+  form.append('signature', signature);
+
+  const res = await fetch(`https://api.cloudinary.com/v1_1/${encodeURIComponent(cloudName)}/image/upload`, {
+    method: 'POST',
+    body: form
+  });
+  const data = await res.json().catch(() => ({}));
+  if (res.ok && data?.secure_url) {
+    return data.secure_url;
+  }
+  return dataUrl;
+}
+
 module.exports = {
   isConfigured,
   getPublicStatus,
@@ -271,6 +306,7 @@ module.exports = {
   setRuntimeCredentials,
   loadPersistedCredentials,
   uploadCustomerOrderArchive,
+  uploadImageDataUrl,
   fetchArchivedJson,
   formatOrdersAsText,
   makeCustomerSlug

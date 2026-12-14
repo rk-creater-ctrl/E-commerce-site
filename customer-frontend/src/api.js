@@ -204,12 +204,7 @@ export async function apiRequest(path, options = {}) {
       ...(customHeaders || {})
     };
 
-    const sep = path.includes('?') ? '&' : '?';
-    const finalUrl = validToken
-      ? `${API_BASE}${path}${sep}authToken=${encodeURIComponent(validToken)}`
-      : `${API_BASE}${path}`;
-
-    const res = await fetch(finalUrl, {
+    const res = await fetch(`${API_BASE}${path}`, {
       ...fetchOptions,
       headers,
       signal: controller.signal

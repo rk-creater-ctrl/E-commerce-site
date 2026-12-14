@@ -10,7 +10,8 @@ import {
   CheckCircle2,
   ArrowRight,
   Cloud,
-  Download
+  Download,
+  RotateCcw
 } from 'lucide-react';
 import { apiRequest, setCustomerSession } from '../api';
 
@@ -22,6 +23,7 @@ export default function UserProfileModal({
   loadingArchivedOrders = false,
   onLoadArchivedOrders,
   onDownloadArchiveTxt,
+  onReorder,
   onClose,
   onProfileUpdated,
   onOrdersLoaded,
@@ -347,17 +349,31 @@ export default function UserProfileModal({
                         </div>
                       )}
                     </div>
-                    <button
-                      type="button"
-                      className="sw-outline-orange sm"
-                      onClick={() => {
-                        onTrackOrder?.(order);
-                        onClose();
-                      }}
-                    >
-                      {['Delivered', 'Cancelled'].includes(order.status) ? 'Receipt' : 'Track'}{' '}
-                      <ArrowRight size={13} />
-                    </button>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 6, flexShrink: 0 }}>
+                      <button
+                        type="button"
+                        className="sw-outline-orange sm"
+                        onClick={() => {
+                          onTrackOrder?.(order);
+                          onClose();
+                        }}
+                      >
+                        {['Delivered', 'Cancelled'].includes(order.status) ? 'Receipt' : 'Track'}{' '}
+                        <ArrowRight size={13} />
+                      </button>
+                      {onReorder && (
+                        <button
+                          type="button"
+                          className="sw-outline-orange sm"
+                          onClick={() => {
+                            onReorder(order);
+                            onClose();
+                          }}
+                        >
+                          <RotateCcw size={12} /> Reorder
+                        </button>
+                      )}
+                    </div>
                   </div>
                 );
               })}

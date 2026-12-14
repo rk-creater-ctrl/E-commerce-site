@@ -1,0 +1,21 @@
+{
+  "name": "Radha Swami Sweets — Making Moments",
+  "short_name": "Radha Swami",
+  "description": "Order fresh pure vegetarian sweets, cakes, dry fruits & snacks in Rewa.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#fffdfb",
+  "theme_color": "#ff5a00",
+  "icons": [
+    {
+      "src": "/radha-swami-logo.jpg",
+      "sizes": "192x192",
+      "type": "image/jpeg"
+    },
+    {
+      "src": "/radha-swami-logo.jpg",
+      "sizes": "512x512",
+      "type": "image/jpeg"
+    }
+  ]
+}

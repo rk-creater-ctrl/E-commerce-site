@@ -8,6 +8,24 @@ const { signToken, requireAuth, requireAdmin } = require('../middleware/auth');
 const router = express.Router();
 const ENV_PATH = path.join(__dirname, '..', '.env');
 
+const authHits = new Map();
+function authRateLimit(req, res, next) {
+  const now = Date.now();
+  const key = `${req.ip || 'unknown'}:${req.path}`;
+  if (authHits.size > 2000) {
+    for (const [k, timestamps] of authHits) {
+      if (!timestamps.some((t) => now - t < 60000)) authHits.delete(k);
+    }
+  }
+  const recent = (authHits.get(key) || []).filter((t) => now - t < 60000);
+  if (recent.length >= 15) {
+    return res.status(429).json({ error: 'Too many sign-in attempts. Please wait a minute and try again.' });
+  }
+  recent.push(now);
+  authHits.set(key, recent);
+  next();
+}
+
 router.get('/config', (_req, res) => {
   const clientId = (process.env.GOOGLE_CLIENT_ID || '').trim();
   res.json({
@@ -43,7 +61,7 @@ router.post('/config', requireAdmin, (req, res) => {
 });
 
 // Unified Email + Password Sign Up (Customer & Admin auto-detected by role)
-router.post('/signup', async (req, res) => {
+router.post('/signup', authRateLimit, async (req, res) => {
   try {
     const { name, email, phone, password } = req.body || {};
     const user = await store.registerEmailUser({ name, email, phone, password });
@@ -56,7 +74,7 @@ router.post('/signup', async (req, res) => {
 });
 
 // Unified Email or Mobile + Password Sign In
-router.post('/login', async (req, res) => {
+router.post('/login', authRateLimit, async (req, res) => {
   try {
     const { identifier, email, phone, password } = req.body || {};
     const user = await store.loginEmailUser({
@@ -71,7 +89,7 @@ router.post('/login', async (req, res) => {
 });
 
 // Dedicated Password-Only Admin Console Sign In (initial password: 12345678)
-router.post('/admin-login', async (req, res) => {
+router.post('/admin-login', authRateLimit, async (req, res) => {
   try {
     const { password } = req.body || {};
     const user = await store.verifyAdminPassword(password);
@@ -93,7 +111,7 @@ router.put('/admin-password', requireAdmin, async (req, res) => {
 });
 
 // Optional Google OAuth 2.0 Sign In
-router.post('/google', async (req, res) => {
+router.post('/google', authRateLimit, async (req, res) => {
   try {
     const { accessToken, credential, portal } = req.body || {};
     const clientId = (process.env.GOOGLE_CLIENT_ID || '').trim();

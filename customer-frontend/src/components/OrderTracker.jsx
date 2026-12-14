@@ -13,7 +13,8 @@ import {
   XCircle,
   ArrowLeft,
   Cloud,
-  Download
+  Download,
+  RotateCcw
 } from 'lucide-react';
 import { apiRequest } from '../api';
 
@@ -56,6 +57,7 @@ export default function OrderTracker({
   loadingArchivedOrders = false,
   onLoadArchivedOrders,
   onDownloadArchiveTxt,
+  onReorder,
   onSelectOrder,
   onRequireAuth,
   onBackToMenu
@@ -293,9 +295,21 @@ export default function OrderTracker({
               </div>
             </div>
 
-            <span className={`sw-completed-status-pill ${isCancelled ? 'cancelled' : ''}`}>
-              {isCancelled ? 'Cancelled' : 'Delivered'}
-            </span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <span className={`sw-completed-status-pill ${isCancelled ? 'cancelled' : ''}`}>
+                {isCancelled ? 'Cancelled' : 'Delivered'}
+              </span>
+              {onReorder && (
+                <button
+                  type="button"
+                  className="sw-btn-orange"
+                  style={{ padding: '8px 14px', fontSize: 12.5 }}
+                  onClick={() => onReorder(tracked)}
+                >
+                  <RotateCcw size={13} /> Reorder Items
+                </button>
+              )}
+            </div>
           </div>
 
           <div className="sw-completed-grid">

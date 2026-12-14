@@ -45,6 +45,7 @@ import ReviewsModal from './components/ReviewsModal';
 import ChatWidget from './components/ChatWidget';
 import UserProfileModal from './components/UserProfileModal';
 import AboutUsPage from './components/AboutUsPage';
+import LegalPoliciesPage from './components/LegalPoliciesPage';
 import { TypewriterText, useScrollReveal } from './components/MotionPrimitives';
 
 const MIND_CATEGORIES = [
@@ -117,6 +118,8 @@ export default function App() {
   const [sortBy, setSortBy] = useState('featured');
   const [search, setSearch] = useState('');
   const [preselectedCouponCode, setPreselectedCouponCode] = useState('');
+  const [legalSection, setLegalSection] = useState('privacy');
+  const [menuLoading, setMenuLoading] = useState(true);
 
   const [cart, setCart] = useState(() => {
     try {
@@ -169,6 +172,13 @@ export default function App() {
 
   const handleOpenAboutUs = () => {
     setView('about');
+    setMobileMenuOpen(false);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleOpenLegal = (section = 'privacy') => {
+    setLegalSection(section);
+    setView('legal');
     setMobileMenuOpen(false);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -346,6 +356,8 @@ export default function App() {
       }
     } catch (err) {
       console.error(err);
+    } finally {
+      setMenuLoading(false);
     }
   }, [user, handleCustomerLogout]);
 
@@ -479,6 +491,64 @@ export default function App() {
     });
     notify(`Added ${product.name} (${variantObj.shortLabel}) to Cart`);
   };
+
+  const handleReorderOrder = useCallback(
+    (order) => {
+      if (!order?.items?.length) return;
+      let addedCount = 0;
+      const itemsToAdd = [];
+
+      for (const item of order.items) {
+        const prod =
+          products.find((p) => String(p._id) === String(item.productId)) ||
+          products.find(
+            (p) =>
+              String(p.name || '').trim().toLowerCase() ===
+              String(item.name || '').trim().toLowerCase()
+          );
+        if (!prod || !prod.inStock) continue;
+        const unitPrice = prod.prices?.[item.variant];
+        if (!unitPrice || Number(unitPrice) <= 0) continue;
+        addedCount += 1;
+        itemsToAdd.push({
+          productId: String(prod._id),
+          name: prod.name,
+          image: prod.image,
+          variant: item.variant,
+          variantLabel: item.variantLabel || item.variant,
+          unitPrice: Number(unitPrice),
+          quantity: Math.min(99, Math.max(1, Number(item.quantity) || 1))
+        });
+      }
+
+      if (itemsToAdd.length === 0) {
+        notify('Items from that order are currently unavailable.');
+        return;
+      }
+
+      setCart((prev) => {
+        const next = [...prev];
+        for (const incoming of itemsToAdd) {
+          const idx = next.findIndex(
+            (c) => String(c.productId) === String(incoming.productId) && c.variant === incoming.variant
+          );
+          if (idx > -1) {
+            next[idx] = {
+              ...next[idx],
+              unitPrice: incoming.unitPrice,
+              quantity: Math.min(99, next[idx].quantity + incoming.quantity)
+            };
+          } else {
+            next.push(incoming);
+          }
+        }
+        return next;
+      });
+      setView('cart');
+      notify(`🛒 Reordered ${addedCount} item${addedCount === 1 ? '' : 's'} into your Cart!`);
+    },
+    [products, notify]
+  );
 
   const handleUpdateQty = (productId, variant, newQty) => {
     const qty = Number.parseInt(newQty, 10) || 0;
@@ -1027,8 +1097,18 @@ export default function App() {
             loadingArchivedOrders={loadingArchivedOrders}
             onLoadArchivedOrders={handleLoadArchivedOrders}
             onDownloadArchiveTxt={handleDownloadArchiveTxt}
+            onReorder={handleReorderOrder}
             onSelectOrder={(o) => setActiveTrackedOrder(o)}
             onRequireAuth={() => setAuthModalOpen(true)}
+            onBackToMenu={() => setView('menu')}
+          />
+        </main>
+      ) : view === 'legal' ? (
+        <main className="sw-container">
+          <LegalPoliciesPage
+            activeSection={legalSection}
+            onSelectSection={(sec) => setLegalSection(sec)}
+            storeInfo={storeInfo}
             onBackToMenu={() => setView('menu')}
           />
         </main>
@@ -1259,17 +1339,50 @@ export default function App() {
 
             {/* MENU GRID */}
             <div className="sw-menu-grid">
-              {filteredProducts.map((p) => (
-                <ProductCard
-                  key={p._id}
-                  product={p}
-                  premium={isSweetsCategory}
-                  cart={cart}
-                  onAddToCart={handleAddToCart}
-                  onUpdateQty={handleUpdateQty}
-                  onOpenReviews={(prod) => setReviewProduct(prod)}
-                />
-              ))}
+              {menuLoading && products.length === 0 ? (
+                Array.from({ length: 6 }).map((_, idx) => (
+                  <div className="sw-skel-card" key={idx} aria-hidden="true">
+                    <div className="sw-skel-media sw-shimmer" />
+                    <div className="sw-skel-body">
+                      <div className="sw-skel-line sm sw-shimmer" />
+                      <div className="sw-skel-line lg sw-shimmer" />
+                      <div className="sw-skel-line md sw-shimmer" />
+                      <div className="sw-skel-foot">
+                        <div className="sw-skel-pill sw-shimmer" />
+                        <div className="sw-skel-btn sw-shimmer" />
+                      </div>
+                    </div>
+                  </div>
+                ))
+              ) : filteredProducts.length === 0 ? (
+                <div className="sw-empty-cart-page" style={{ gridColumn: '1 / -1', margin: '12px 0' }}>
+                  <h3>No matching items found</h3>
+                  <p>Try clearing the search text or switching back to All Menu.</p>
+                  <button
+                    type="button"
+                    className="sw-btn-orange"
+                    onClick={() => {
+                      setSelectedCategory('All');
+                      setPieceOnly(false);
+                      setSearch('');
+                    }}
+                  >
+                    Show Full Menu
+                  </button>
+                </div>
+              ) : (
+                filteredProducts.map((p) => (
+                  <ProductCard
+                    key={p._id}
+                    product={p}
+                    premium={isSweetsCategory}
+                    cart={cart}
+                    onAddToCart={handleAddToCart}
+                    onUpdateQty={handleUpdateQty}
+                    onOpenReviews={(prod) => setReviewProduct(prod)}
+                  />
+                ))
+              )}
             </div>
 
             {/* CUSTOMER REVIEWS */}
@@ -1421,6 +1534,15 @@ export default function App() {
                 📸 {storeInfo?.instagramHandle || '@radhaswamisweetsrewa'}
               </a>
             </div>
+            <div className="sw-footer-legal-row">
+              <button type="button" onClick={() => handleOpenLegal('privacy')}>Privacy Policy</button>
+              <span>·</span>
+              <button type="button" onClick={() => handleOpenLegal('terms')}>Terms &amp; Conditions</button>
+              <span>·</span>
+              <button type="button" onClick={() => handleOpenLegal('refund')}>Refund Policy</button>
+              <span>·</span>
+              <button type="button" onClick={() => handleOpenLegal('shipping')}>Delivery Policy</button>
+            </div>
             <span className="sw-footer-copy">
               © {new Date().getFullYear()} {storeInfo?.shopName || 'Radha Swami Sweets'} • Making Moments
             </span>
@@ -1462,6 +1584,7 @@ export default function App() {
           loadingArchivedOrders={loadingArchivedOrders}
           onLoadArchivedOrders={handleLoadArchivedOrders}
           onDownloadArchiveTxt={handleDownloadArchiveTxt}
+          onReorder={handleReorderOrder}
           onClose={() => setProfileModalOpen(false)}
           onOrdersLoaded={(freshOrders, freshArchiveSummary) => {
             setMyOrders(freshOrders);
