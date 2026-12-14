@@ -3,6 +3,10 @@ const express = require('express');
 const store = require('../services/store');
 const cloudinaryArchive = require('../services/cloudinaryArchive');
 const { requireAuth, optionalAuth, requireAdmin } = require('../middleware/auth');
+const { createRateLimiter } = require('../middleware/rateLimit');
+
+const createOrderLimiter = createRateLimiter({ name: 'orders:create', max: 10, windowMs: 60000 });
+const trackOrderLimiter = createRateLimiter({ name: 'orders:track', max: 30, windowMs: 60000 });
 const {
   prepareOrder,
   claimVerifiedCheckout,
@@ -183,7 +187,7 @@ router.post('/archive', requireAdmin, async (req, res) => {
   }
 });
 
-router.get('/track/:orderNumber', optionalAuth, async (req, res) => {
+router.get('/track/:orderNumber', trackOrderLimiter, optionalAuth, async (req, res) => {
   try {
     let order = await store.getOrderByIdOrNumber(req.params.orderNumber);
     if (!order && req.user) {
@@ -209,7 +213,7 @@ router.get('/track/:orderNumber', optionalAuth, async (req, res) => {
   }
 });
 
-router.post('/', requireAuth, async (req, res) => {
+router.post('/', requireAuth, createOrderLimiter, async (req, res) => {
   try {
     const {
       paymentMethod,

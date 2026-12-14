@@ -31,21 +31,16 @@ function extractUserFromRequest(req) {
     candidates.push(String(req.headers['x-admin-token']).trim());
   }
 
-  // 2. Query string token fallback (?authToken=...)
-  if (req.query && req.query.authToken) {
-    candidates.push(String(req.query.authToken).trim());
-  }
-
-  // 3. Standard Authorization: Bearer <token>
+  // 2. Standard Authorization: Bearer <token>
   const header = req.headers.authorization || '';
   if (header.startsWith('Bearer ')) {
     candidates.push(header.slice(7).trim());
   }
 
   for (const token of candidates) {
-    if (!token || token === 'null' || token === 'undefined') continue;
+    if (!token || token === 'null' || token === 'undefined' || token.length > 4096) continue;
     try {
-      return jwt.verify(token, JWT_SECRET);
+      return jwt.verify(token, JWT_SECRET, { algorithms: ['HS256'] });
     } catch (_err) {
       // Try next token candidate
     }

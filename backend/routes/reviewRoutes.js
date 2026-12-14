@@ -1,6 +1,9 @@
 const express = require('express');
 const store = require('../services/store');
 const { optionalAuth, requireAdmin } = require('../middleware/auth');
+const { createRateLimiter } = require('../middleware/rateLimit');
+
+const postReviewLimiter = createRateLimiter({ name: 'reviews:post', max: 8, windowMs: 60000 });
 
 const router = express.Router();
 
@@ -14,11 +17,15 @@ router.get('/', async (req, res) => {
   }
 });
 
-router.post('/', optionalAuth, async (req, res) => {
+router.post('/', postReviewLimiter, optionalAuth, async (req, res) => {
   try {
     const { productId, productName, orderNumber, userName, userEmail, rating, comment } = req.body;
-    if (!productId || !comment || !rating) {
+    const cleanComment = String(comment || '').trim();
+    if (!productId || !cleanComment || !rating) {
       return res.status(400).json({ error: 'Product, star rating, and review comment are required.' });
+    }
+    if (cleanComment.length > 600) {
+      return res.status(400).json({ error: 'Review comment must be under 600 characters.' });
     }
 
     const review = await store.createReview({
@@ -29,7 +36,7 @@ router.post('/', optionalAuth, async (req, res) => {
       userEmail: req.user?.email || userEmail || '',
       userAvatar: req.user?.avatar || '',
       rating: Math.min(5, Math.max(1, Number(rating))),
-      comment
+      comment: cleanComment
     });
 
     const [reviews, products] = await Promise.all([store.getReviews(), store.getProducts()]);

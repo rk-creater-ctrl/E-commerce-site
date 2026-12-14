@@ -2362,11 +2362,11 @@ export default function App() {
                     />
                   </div>
                   <div className="field">
-                    <label htmlFor="admin-new-pwd">New Password (min 6 chars)</label>
+                    <label htmlFor="admin-new-pwd">New Password (min 8 chars)</label>
                     <input
                       id="admin-new-pwd"
                       type="password"
-                      minLength={6}
+                      minLength={8}
                       value={newAdminPwd}
                       onChange={(e) => setNewAdminPwd(e.target.value)}
                       placeholder="Enter new password"

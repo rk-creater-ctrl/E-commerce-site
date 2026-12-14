@@ -1,6 +1,9 @@
 const express = require('express');
 const store = require('../services/store');
 const { requireAdmin } = require('../middleware/auth');
+const { createRateLimiter } = require('../middleware/rateLimit');
+
+const validateCouponLimiter = createRateLimiter({ name: 'coupons:validate', max: 20, windowMs: 60000 });
 
 const router = express.Router();
 
@@ -50,7 +53,7 @@ router.put('/visibility', requireAdmin, async (req, res) => {
   }
 });
 
-router.post('/validate', async (req, res) => {
+router.post('/validate', validateCouponLimiter, async (req, res) => {
   try {
     const { code, subtotal } = req.body;
     const coupon = await store.findCouponByCode(code);

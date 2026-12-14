@@ -5,8 +5,8 @@ const { computeRoadDistanceKm, calculateDeliveryBreakdown } = require('../servic
 
 const router = express.Router();
 
-// Full config (used by Admin Dashboard for Charge Setup)
-router.get('/', async (_req, res) => {
+// Full config (Admin-only)
+router.get('/', requireAdmin, async (_req, res) => {
   try {
     const config = await store.getDeliveryConfig();
     res.json({ config });

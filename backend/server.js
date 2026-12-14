@@ -20,6 +20,19 @@ const chatRoutes = require('./routes/chatRoutes');
 
 const app = express();
 const server = http.createServer(app);
+app.set('trust proxy', 1);
+app.disable('x-powered-by');
+
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(self)');
+  if (req.secure || req.headers['x-forwarded-proto'] === 'https') {
+    res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  }
+  next();
+});
 
 let initPromise = null;
 let nextSchemaRetryAt = 0;
@@ -42,14 +55,51 @@ async function ensureInitialized() {
   await initPromise;
 }
 
-app.use(
-  cors({
-    origin: true,
+function isAllowedOrigin(origin, req) {
+  if (!origin) return true;
+  let parsed;
+  try {
+    parsed = new URL(origin);
+  } catch {
+    return false;
+  }
+  const reqHost = String(req.headers['x-forwarded-host'] || req.headers.host || '')
+    .split(',')[0]
+    .trim()
+    .toLowerCase();
+  if (reqHost && parsed.host.toLowerCase() === reqHost) return true;
+
+  if (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1') {
+    return true;
+  }
+
+  const envDomains = [
+    process.env.VERCEL_URL,
+    process.env.VERCEL_BRANCH_URL,
+    process.env.VERCEL_PROJECT_PRODUCTION_URL,
+    ...(process.env.ALLOWED_ORIGINS || '').split(',')
+  ]
+    .map((v) => String(v || '').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, ''))
+    .filter(Boolean);
+
+  return envDomains.includes(parsed.host.toLowerCase()) || envDomains.includes(parsed.hostname.toLowerCase());
+}
+
+app.use((req, res, next) => {
+  const middleware = cors({
+    origin: (origin, callback) => {
+      if (isAllowedOrigin(origin, req)) {
+        return callback(null, true);
+      }
+      return callback(null, false);
+    },
     credentials: true,
     allowedHeaders: ['Content-Type', 'Authorization', 'X-Auth-Token', 'X-Admin-Token', 'X-Order-Tracking-Token']
-  })
-);
-app.use(express.json({ limit: '5mb' }));
+  });
+  return middleware(req, res, next);
+});
+app.use('/api/products', express.json({ limit: '4mb' }));
+app.use(express.json({ limit: '256kb' }));
 
 // Ensure database/store is initialized on every request (for serverless cold starts)
 app.use('/api', async (_req, _res, next) => {
@@ -238,6 +288,20 @@ app.get('*', (req, res, next) => {
     return res.sendFile(customerIndex);
   }
   res.status(200).send('Radha Swami Server Running');
+});
+
+app.use((err, _req, res, _next) => {
+  if (err && err.type === 'entity.parse.failed') {
+    return res.status(400).json({ error: 'Invalid JSON request payload.' });
+  }
+  if (err && err.type === 'entity.too.large') {
+    return res.status(413).json({ error: 'Request payload is too large.' });
+  }
+  const status = Number(err?.status) >= 400 && Number(err?.status) < 500 ? Number(err.status) : 500;
+  console.error('Unhandled API error:', err?.message || err);
+  return res.status(status).json({
+    error: status >= 500 ? 'Internal server error. Please try again.' : err.message
+  });
 });
 
 const PORT = Number(process.env.PORT) || 5000;

@@ -33,7 +33,7 @@ let schemaPending = false;
 let memoryDb = null;
 
 function quoteFilterVal(val) {
-  return `"${String(val).replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
+  return encodeURIComponent(`"${String(val).replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`);
 }
 
 function findMemoryUserByEmail(email) {
@@ -1037,8 +1037,9 @@ async function getOrders(filterEmail = null, filterPhone = null, filterUserId = 
 
 async function getOrderByIdOrNumber(identifier) {
   if (!identifier) return null;
+  const clean = String(identifier).trim();
+  if (!/^[A-Za-z0-9_-]{2,64}$/.test(clean)) return null;
   if (useSupabase) {
-    const clean = String(identifier).trim();
     const upper = clean.toUpperCase();
     const row = await supabase.selectOne('orders', {
       filters: [`or=(id.eq.${quoteFilterVal(clean)},order_number.eq.${quoteFilterVal(upper)})`]
@@ -1439,8 +1440,8 @@ async function verifyAdminPassword(password) {
 async function updateAdminPassword(currentPassword, newPassword) {
   await verifyAdminPassword(currentPassword);
   const next = String(newPassword || '');
-  if (next.length < 6) {
-    throw new Error('New password must be at least 6 characters long.');
+  if (next.length < 8) {
+    throw new Error('New admin password must be at least 8 characters long.');
   }
   const { passwordHash, passwordSalt } = hashPassword(next);
   if (useSupabase) {
