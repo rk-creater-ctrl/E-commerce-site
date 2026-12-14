@@ -30,7 +30,8 @@ import {
   TrendingUp,
   CreditCard,
   ShieldCheck,
-  Menu as MenuIcon
+  Menu as MenuIcon,
+  Cloud
 } from 'lucide-react';
 import {
   apiRequest,
@@ -189,6 +190,13 @@ export default function App() {
   const [savingDeliveryAgentId, setSavingDeliveryAgentId] = useState('');
   const [orderFilter, setOrderFilter] = useState('all');
   const [storageMode, setStorageMode] = useState('');
+  const [archiveOverview, setArchiveOverview] = useState(null);
+  const [cloudinaryCloudName, setCloudinaryCloudName] = useState('');
+  const [cloudinaryApiKey, setCloudinaryApiKey] = useState('');
+  const [cloudinaryApiSecret, setCloudinaryApiSecret] = useState('');
+  const [savingCloudinary, setSavingCloudinary] = useState(false);
+  const [archiveDays, setArchiveDays] = useState(30);
+  const [archivingOrders, setArchivingOrders] = useState(false);
 
   const showToast = useCallback((msg, type = 'info') => {
     setToast({ msg, type });
@@ -256,7 +264,8 @@ export default function App() {
         apiRequest('/api/delivery'),
         apiRequest('/api/analytics'),
         apiRequest('/api/auth/customers'),
-        apiRequest('/api/health')
+        apiRequest('/api/health'),
+        apiRequest('/api/orders/archive/status')
       ]);
 
       if (results[0].status === 'fulfilled') setProducts(results[0].value.products || []);
@@ -280,6 +289,12 @@ export default function App() {
       }
       if (results[7].status === 'fulfilled' && results[7].value?.storageMode) {
         setStorageMode(results[7].value.storageMode);
+      }
+      if (results[8]?.status === 'fulfilled' && results[8].value) {
+        setArchiveOverview(results[8].value);
+        if (results[8].value?.cloudinary?.cloudName && !cloudinaryCloudName) {
+          setCloudinaryCloudName(results[8].value.cloudinary.cloudName);
+        }
       }
     } catch (err) {
       showToast(err.message, 'error');
@@ -451,6 +466,46 @@ export default function App() {
       loadAllData();
     } catch (err) {
       showToast(err.message, 'error');
+    }
+  };
+
+  const handleSaveCloudinaryConfig = async (e) => {
+    e.preventDefault();
+    setSavingCloudinary(true);
+    try {
+      const res = await apiRequest('/api/orders/archive/config', {
+        method: 'PUT',
+        body: JSON.stringify({
+          cloudName: cloudinaryCloudName,
+          apiKey: cloudinaryApiKey,
+          apiSecret: cloudinaryApiSecret
+        })
+      });
+      setCloudinaryApiKey('');
+      setCloudinaryApiSecret('');
+      setArchiveOverview((prev) => ({ ...(prev || {}), cloudinary: res.cloudinary }));
+      showToast('Cloudinary Archive credentials saved & connected!');
+      loadAllData();
+    } catch (err) {
+      showToast(err.message, 'error');
+    } finally {
+      setSavingCloudinary(false);
+    }
+  };
+
+  const handleRunCloudinaryArchive = async () => {
+    setArchivingOrders(true);
+    try {
+      const res = await apiRequest('/api/orders/archive', {
+        method: 'POST',
+        body: JSON.stringify({ olderThanDays: Number(archiveDays) })
+      });
+      showToast(res.message || `Archived ${res.archivedCount || 0} orders to Cloudinary.`);
+      loadAllData();
+    } catch (err) {
+      showToast(err.message, 'error');
+    } finally {
+      setArchivingOrders(false);
     }
   };
 
@@ -1918,7 +1973,14 @@ export default function App() {
                             {c.role}
                           </span>
                         </td>
-                        <td><strong>{c.totalOrders}</strong></td>
+                        <td>
+                          <strong>{c.totalOrders}</strong>
+                          {c.archivedOrders > 0 && (
+                            <div className="muted-note" style={{ fontSize: 11 }}>
+                              {c.archivedOrders} in Cloudinary Archive
+                            </div>
+                          )}
+                        </td>
                         <td><strong style={{ color: '#FF5200' }}>₹{Number(c.totalSpent || 0).toLocaleString('en-IN')}</strong></td>
                         <td>{timeAgo(c.lastOrderAt || c.createdAt)}</td>
                       </tr>
@@ -2198,6 +2260,121 @@ export default function App() {
                 <div>
                   <button type="submit" className="btn-orange-primary" disabled={savingAdminPwd}>
                     {savingAdminPwd ? 'Updating…' : 'Update Admin Password'}
+                  </button>
+                </div>
+              </form>
+            </div>
+
+            <div className="panel-card">
+              <h3 style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <Cloud size={20} color="#FF5200" /> Cloudinary Order Archive (.txt &amp; .json)
+              </h3>
+              <p className="muted-note">
+                Offload older <strong>Delivered</strong> &amp; <strong>Cancelled</strong> orders from Supabase into per-customer Cloudinary <code>.txt</code> receipt files &amp; <code>.json</code> history so your Supabase database never fills up, while customers can still view or download their full past history anytime.
+              </p>
+
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
+                  gap: 10,
+                  margin: '14px 0'
+                }}
+              >
+                <div style={{ padding: '10px 12px', borderRadius: 10, background: '#fff7ed', border: '1px solid #fed7aa' }}>
+                  <div className="muted-note">Supabase Live Orders</div>
+                  <strong>{archiveOverview?.liveDatabase?.totalLiveOrders ?? orders.length}</strong>
+                </div>
+                <div style={{ padding: '10px 12px', borderRadius: 10, background: '#f8fafc', border: '1px solid #e2e8f0' }}>
+                  <div className="muted-note">Completed (Archivable)</div>
+                  <strong>{archiveOverview?.liveDatabase?.completedOrdersCount ?? 0}</strong>
+                </div>
+                <div style={{ padding: '10px 12px', borderRadius: 10, background: '#f0fdf4', border: '1px solid #bbf7d0' }}>
+                  <div className="muted-note">Archived in Cloudinary</div>
+                  <strong>{archiveOverview?.summary?.archivedOrderCount ?? 0} orders</strong>
+                </div>
+                <div style={{ padding: '10px 12px', borderRadius: 10, background: '#eff6ff', border: '1px solid #bfdbfe' }}>
+                  <div className="muted-note">Cloudinary Status</div>
+                  <strong style={{ color: archiveOverview?.cloudinary?.configured ? '#15803d' : '#b45309' }}>
+                    {archiveOverview?.cloudinary?.configured
+                      ? `Ready (${archiveOverview.cloudinary.cloudName})`
+                      : 'Not Configured'}
+                  </strong>
+                </div>
+              </div>
+
+              <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-end', gap: 10, margin: '12px 0 18px' }}>
+                <div className="field" style={{ minWidth: 220, margin: 0 }}>
+                  <label htmlFor="archive-days-select">Archive Completed Orders Older Than</label>
+                  <select
+                    id="archive-days-select"
+                    value={archiveDays}
+                    onChange={(e) => setArchiveDays(Number(e.target.value))}
+                  >
+                    <option value={0}>
+                      All Delivered/Cancelled ({archiveOverview?.liveDatabase?.completedOrdersCount ?? 0} eligible)
+                    </option>
+                    <option value={7}>
+                      7+ days old ({archiveOverview?.liveDatabase?.eligible7Days ?? 0} eligible)
+                    </option>
+                    <option value={30}>
+                      30+ days old ({archiveOverview?.liveDatabase?.eligible30Days ?? 0} eligible)
+                    </option>
+                    <option value={90}>
+                      90+ days old ({archiveOverview?.liveDatabase?.eligible90Days ?? 0} eligible)
+                    </option>
+                  </select>
+                </div>
+                <button
+                  type="button"
+                  className="btn-orange-primary"
+                  disabled={archivingOrders || !archiveOverview?.cloudinary?.configured}
+                  onClick={handleRunCloudinaryArchive}
+                >
+                  {archivingOrders ? 'Uploading to Cloudinary…' : 'Archive Completed Orders Now'}
+                </button>
+              </div>
+
+              <form onSubmit={handleSaveCloudinaryConfig} className="stack-form">
+                <div className="form-grid-3">
+                  <div className="field">
+                    <label htmlFor="cld-cloud-name">Cloudinary Cloud Name</label>
+                    <input
+                      id="cld-cloud-name"
+                      type="text"
+                      value={cloudinaryCloudName}
+                      onChange={(e) => setCloudinaryCloudName(e.target.value)}
+                      placeholder="e.g. dxyz123abc"
+                      required
+                    />
+                  </div>
+                  <div className="field">
+                    <label htmlFor="cld-api-key">Cloudinary API Key</label>
+                    <input
+                      id="cld-api-key"
+                      type="text"
+                      value={cloudinaryApiKey}
+                      onChange={(e) => setCloudinaryApiKey(e.target.value)}
+                      placeholder={archiveOverview?.cloudinary?.apiKeyHint || 'Enter API Key'}
+                      required
+                    />
+                  </div>
+                  <div className="field">
+                    <label htmlFor="cld-api-secret">Cloudinary API Secret</label>
+                    <input
+                      id="cld-api-secret"
+                      type="password"
+                      autoComplete="new-password"
+                      value={cloudinaryApiSecret}
+                      onChange={(e) => setCloudinaryApiSecret(e.target.value)}
+                      placeholder="Enter API Secret"
+                      required
+                    />
+                  </div>
+                </div>
+                <div>
+                  <button type="submit" className="btn-outline" disabled={savingCloudinary}>
+                    {savingCloudinary ? 'Saving…' : 'Save Cloudinary Credentials'}
                   </button>
                 </div>
               </form>

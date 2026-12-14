@@ -18,14 +18,20 @@ function getDeliveredTimestamp(order) {
 
 router.get('/', requireAdmin, async (_req, res) => {
   try {
-    const [orders, products, coupons, reviews, customers] = await Promise.all([
+    const [orders, products, coupons, reviews, customers, archiveOverview] = await Promise.all([
       store.getOrders(null),
       store.getProducts(),
       store.getCoupons(),
       store.getReviews(),
-      store.getCustomersWithStats()
+      store.getCustomersWithStats(),
+      store.getArchiveOverview()
     ]);
 
+    const archiveSummary = archiveOverview?.summary || {
+      archivedOrderCount: 0,
+      archivedDeliveredCount: 0,
+      archivedTotalRevenue: 0
+    };
     const deliveredOrders = orders.filter((o) => o.status === 'Delivered');
     const now = new Date();
     const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
@@ -34,9 +40,12 @@ router.get('/', requireAdmin, async (_req, res) => {
       (o) => getDeliveredTimestamp(o) >= startOfToday
     );
     const todayRevenue = todayDeliveredOrders.reduce((sum, o) => sum + Number(o.totalAmount || 0), 0);
-    const totalRevenue = deliveredOrders.reduce((sum, o) => sum + Number(o.totalAmount || 0), 0);
+    const liveRevenue = deliveredOrders.reduce((sum, o) => sum + Number(o.totalAmount || 0), 0);
+    const totalRevenue = liveRevenue + Number(archiveSummary.archivedTotalRevenue || 0);
+    const totalDeliveredCount =
+      deliveredOrders.length + Number(archiveSummary.archivedDeliveredCount || 0);
     const avgOrderValue =
-      deliveredOrders.length > 0 ? Math.round(totalRevenue / deliveredOrders.length) : 0;
+      totalDeliveredCount > 0 ? Math.round(totalRevenue / totalDeliveredCount) : 0;
 
     const liveStatuses = ['Pending', 'Accepted', 'Preparing', 'Out for Delivery'];
     const liveOrders = orders.filter((o) => liveStatuses.includes(o.status));
@@ -116,16 +125,18 @@ router.get('/', requireAdmin, async (_req, res) => {
         todayRevenue,
         todayOrderCount: todayDeliveredOrders.length,
         totalRevenue,
-        totalOrders: deliveredOrders.length,
+        totalOrders: totalDeliveredCount,
         avgOrderValue,
         liveOrderCount: liveOrders.length,
-        deliveredOrderCount: deliveredOrders.length,
+        deliveredOrderCount: totalDeliveredCount,
+        archivedOrderCount: Number(archiveSummary.archivedOrderCount || 0),
         activeCouponCount: activeCoupons.length,
         avgRating,
         reviewCount: reviews.length,
         productCount: products.length,
         customerCount: customers.length
       },
+      archiveOverview,
       weeklySeries,
       topProducts,
       statusBreakdown,

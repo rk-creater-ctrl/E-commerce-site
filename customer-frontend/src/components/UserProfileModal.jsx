@@ -8,13 +8,20 @@ import {
   Package,
   LogOut,
   CheckCircle2,
-  ArrowRight
+  ArrowRight,
+  Cloud,
+  Download
 } from 'lucide-react';
 import { apiRequest, setCustomerSession } from '../api';
 
 export default function UserProfileModal({
   user,
   myOrders = [],
+  archiveSummary = null,
+  archivedOrders = [],
+  loadingArchivedOrders = false,
+  onLoadArchivedOrders,
+  onDownloadArchiveTxt,
   onClose,
   onProfileUpdated,
   onOrdersLoaded,
@@ -48,7 +55,7 @@ export default function UserProfileModal({
         if (!active) return;
         const fresh = Array.isArray(res?.orders) ? res.orders : [];
         setOrdersList(fresh);
-        onOrdersLoaded?.(fresh);
+        onOrdersLoaded?.(fresh, res?.archiveSummary || null);
       })
       .catch((err) => {
         if (active) setOrdersError(err.message || 'Could not load order history.');
@@ -70,8 +77,22 @@ export default function UserProfileModal({
     setPincode(user?.savedAddress?.pincode || '486001');
   }, [user]);
 
+  const mergedOrders = [...ordersList];
+  const seenNumbers = new Set(ordersList.map((o) => o.orderNumber));
+  for (const ao of archivedOrders) {
+    if (ao?.orderNumber && !seenNumbers.has(ao.orderNumber)) {
+      mergedOrders.push({ ...ao, isArchived: true });
+    }
+  }
+
   const deliveredOrders = ordersList.filter((o) => o.status === 'Delivered');
-  const totalSpent = deliveredOrders.reduce((sum, o) => sum + Number(o.totalAmount || 0), 0);
+  const liveSpent = deliveredOrders.reduce((sum, o) => sum + Number(o.totalAmount || 0), 0);
+  const archivedCountTotal = Math.max(
+    Number(archiveSummary?.orderCount || 0),
+    archivedOrders.length
+  );
+  const totalOrdersCount = ordersList.length + archivedCountTotal;
+  const totalSpent = liveSpent + Number(archiveSummary?.totalSpent || 0);
 
   const handleSave = async (e) => {
     e.preventDefault();
@@ -125,7 +146,7 @@ export default function UserProfileModal({
         <div className="sw-profile-stats">
           <div className="sw-profile-stat-card">
             <span>Total Orders</span>
-            <strong>{ordersList.length}</strong>
+            <strong>{totalOrdersCount}</strong>
           </div>
           <div className="sw-profile-stat-card">
             <span>Total Spent</span>
@@ -226,15 +247,61 @@ export default function UserProfileModal({
         </form>
 
         <div className="sw-profile-orders">
-          <h4><Package size={15} /> Order History ({ordersList.length})</h4>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginBottom: 10 }}>
+            <h4 style={{ margin: 0 }}><Package size={15} /> Order History ({totalOrdersCount})</h4>
+            {onDownloadArchiveTxt && totalOrdersCount > 0 && (
+              <button
+                type="button"
+                className="sw-outline-orange sm"
+                onClick={onDownloadArchiveTxt}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}
+              >
+                <Download size={13} /> Download .txt History
+              </button>
+            )}
+          </div>
+
+          {archivedCountTotal > 0 && (
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                flexWrap: 'wrap',
+                gap: 8,
+                padding: '10px 12px',
+                borderRadius: 12,
+                background: '#fff7ed',
+                border: '1px solid #fed7aa',
+                marginBottom: 12,
+                fontSize: 12.5
+              }}
+            >
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: '#9a3412', fontWeight: 700 }}>
+                <Cloud size={15} /> {archivedCountTotal} older completed orders safely stored in Cloud Archive
+              </span>
+              {archivedOrders.length === 0 && onLoadArchivedOrders && (
+                <button
+                  type="button"
+                  className="sw-btn-orange"
+                  style={{ padding: '6px 12px', fontSize: 12 }}
+                  disabled={loadingArchivedOrders}
+                  onClick={onLoadArchivedOrders}
+                >
+                  {loadingArchivedOrders ? 'Loading...' : 'View Archived Orders'}
+                </button>
+              )}
+            </div>
+          )}
+
           {ordersError && <div className="sw-error-alert">{ordersError}</div>}
-          {loadingOrders && ordersList.length === 0 ? (
+          {loadingOrders && mergedOrders.length === 0 ? (
             <p className="sw-profile-empty">Loading your order history…</p>
-          ) : ordersList.length === 0 ? (
+          ) : mergedOrders.length === 0 ? (
             <p className="sw-profile-empty">You haven&apos;t placed any orders yet.</p>
           ) : (
             <div className="sw-profile-orders-list">
-              {ordersList.map((order) => {
+              {mergedOrders.map((order) => {
                 const isAcceptedOrActive = ['Accepted', 'Preparing', 'Out for Delivery'].includes(order.status);
                 const itemsPreview = (order.items || [])
                   .map((it) => `${it.quantity}× ${it.name}`)
@@ -247,6 +314,21 @@ export default function UserProfileModal({
                         <span className={`sw-profile-status-pill ${String(order.status || '').toLowerCase().replace(/\s+/g, '-')}`}>
                           {order.status}
                         </span>
+                        {order.isArchived && (
+                          <span
+                            style={{
+                              fontSize: 10.5,
+                              fontWeight: 700,
+                              padding: '2px 7px',
+                              borderRadius: 999,
+                              background: '#eff6ff',
+                              color: '#1d4ed8',
+                              border: '1px solid #bfdbfe'
+                            }}
+                          >
+                            Cloud Archive
+                          </span>
+                        )}
                       </div>
                       {itemsPreview && <div className="sw-profile-items-line">{itemsPreview}</div>}
                       <span className="sw-profile-order-meta">

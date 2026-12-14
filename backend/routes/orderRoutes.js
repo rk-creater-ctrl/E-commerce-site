@@ -1,6 +1,7 @@
 const crypto = require('crypto');
 const express = require('express');
 const store = require('../services/store');
+const cloudinaryArchive = require('../services/cloudinaryArchive');
 const { requireAuth, optionalAuth, requireAdmin } = require('../middleware/auth');
 const {
   prepareOrder,
@@ -92,24 +93,106 @@ router.get('/', requireAuth, async (req, res) => {
     const phoneFilter = isAdmin ? req.query.phone || null : req.user.phone || null;
     const userIdFilter = isAdmin ? null : req.user.id || null;
     const allMode = isAdmin && !req.query.email && !req.query.phone;
-    const orders = await store.getOrders(
-      allMode ? null : emailFilter,
-      allMode ? null : phoneFilter,
-      allMode ? null : userIdFilter
-    );
+    const [orders, archiveSummary] = await Promise.all([
+      store.getOrders(
+        allMode ? null : emailFilter,
+        allMode ? null : phoneFilter,
+        allMode ? null : userIdFilter
+      ),
+      isAdmin ? Promise.resolve(null) : store.getUserArchiveSummary(req.user)
+    ]);
     const visibleOrders = orders.map((order) => {
       const canAccess = canAccessOrderDetails(order, req.user);
       return sanitizeOrder(order, canAccess, !isAdmin && canAccess);
     });
-    res.json({ orders: visibleOrders });
+    res.json({
+      orders: visibleOrders,
+      ...(archiveSummary ? { archiveSummary } : {})
+    });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
+router.get('/archived', requireAuth, async (req, res) => {
+  try {
+    const data = await store.getArchivedOrdersForUser(req.user);
+    res.json({
+      orders: data.orders,
+      count: data.orders.length,
+      archiveSummary: data.archiveSummary
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.get('/archived/download', requireAuth, async (req, res) => {
+  try {
+    const [liveOrders, archivedData] = await Promise.all([
+      store.getOrders(req.user.email || null, req.user.phone || null, req.user.id || null),
+      store.getArchivedOrdersForUser(req.user)
+    ]);
+    const mergedMap = new Map();
+    for (const o of [...liveOrders, ...(archivedData.orders || [])]) {
+      if (o?.orderNumber) mergedMap.set(o.orderNumber, o);
+    }
+    const sorted = Array.from(mergedMap.values()).sort(
+      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+    );
+    const txt = cloudinaryArchive.formatOrdersAsText(req.user, sorted);
+    res.set('Content-Type', 'text/plain; charset=utf-8');
+    res.set('Content-Disposition', 'attachment; filename="radha-swami-order-history.txt"');
+    res.send(txt);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.get('/archive/status', requireAdmin, async (_req, res) => {
+  try {
+    const overview = await store.getArchiveOverview();
+    res.json(overview);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.put('/archive/config', requireAdmin, async (req, res) => {
+  try {
+    const cloudinary = await store.saveCloudinaryConfig(req.body || {});
+    res.json({ success: true, cloudinary });
+  } catch (err) {
+    res.status(err.status || 400).json({ error: err.message });
+  }
+});
+
+router.post('/archive', requireAdmin, async (req, res) => {
+  try {
+    const result = await store.archiveOrdersToCloudinary({
+      olderThanDays: req.body?.olderThanDays
+    });
+    if (result.archivedCount > 0) {
+      const broadcast = req.app.get('broadcast');
+      broadcast('orders:updated', { reason: 'archived_to_cloudinary' });
+      broadcast('analytics:updated', { reason: 'archived_to_cloudinary' });
+    }
+    res.json(result);
+  } catch (err) {
+    res.status(err.status || 400).json({ error: err.message });
+  }
+});
+
 router.get('/track/:orderNumber', optionalAuth, async (req, res) => {
   try {
-    const order = await store.getOrderByIdOrNumber(req.params.orderNumber);
+    let order = await store.getOrderByIdOrNumber(req.params.orderNumber);
+    if (!order && req.user) {
+      const archived = await store.getArchivedOrdersForUser(req.user);
+      order =
+        (archived.orders || []).find(
+          (o) => String(o.orderNumber).toUpperCase() === String(req.params.orderNumber).toUpperCase()
+        ) || null;
+    }
     if (!order) {
       return res.status(404).json({ error: 'Order not found. Please check your Order ID (e.g. ORD-10029).' });
     }

@@ -99,6 +99,9 @@ export default function App() {
   const [reviews, setReviews] = useState([]);
   const [storeInfo, setStoreInfo] = useState(null);
   const [myOrders, setMyOrders] = useState([]);
+  const [archiveSummary, setArchiveSummary] = useState(null);
+  const [archivedOrders, setArchivedOrders] = useState([]);
+  const [loadingArchivedOrders, setLoadingArchivedOrders] = useState(false);
   const [activeTrackedOrder, setActiveTrackedOrder] = useState(() => {
     try {
       const saved = safeStorage.getItem(TRACKING_ACCESS_KEY);
@@ -189,8 +192,55 @@ export default function App() {
     clearExplicitStorefrontMode();
     setActiveTrackedOrder(null);
     setMyOrders([]);
+    setArchiveSummary(null);
+    setArchivedOrders([]);
     setUser(null);
   }, []);
+
+  const handleLoadArchivedOrders = useCallback(async () => {
+    if (!user) return [];
+    setLoadingArchivedOrders(true);
+    try {
+      const res = await apiRequest('/api/orders/archived');
+      const list = Array.isArray(res?.orders) ? res.orders : [];
+      setArchivedOrders(list);
+      if (res?.archiveSummary) setArchiveSummary(res.archiveSummary);
+      return list;
+    } catch (err) {
+      notify(err.message || 'Could not load archived order history');
+      return [];
+    } finally {
+      setLoadingArchivedOrders(false);
+    }
+  }, [user, notify]);
+
+  const handleDownloadArchiveTxt = useCallback(async () => {
+    const token = getActiveToken();
+    if (!token) return;
+    try {
+      const apiBase = import.meta.env.VITE_API_URL || '';
+      const res = await fetch(`${apiBase}/api/orders/archived/download`, {
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'X-Auth-Token': token
+        }
+      });
+      if (!res.ok) throw new Error('Could not export order history');
+      const text = await res.text();
+      const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'radha-swami-order-history.txt';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      notify('Downloaded order history (.txt)');
+    } catch (err) {
+      notify(err.message || 'Download failed');
+    }
+  }, [notify]);
 
   useEffect(() => {
     if (!user) return undefined;
@@ -241,6 +291,7 @@ export default function App() {
       setCoupons(coupRes.coupons || []);
       setStoreInfo(storeRes.store || null);
       setMyOrders(ordRes.orders || []);
+      setArchiveSummary(ordRes.archiveSummary || null);
       setReviews(revRes.reviews || []);
 
       if (Array.isArray(prodRes.products) && prodRes.products.length > 0) {
@@ -971,6 +1022,11 @@ export default function App() {
             user={user}
             activeOrder={activeTrackedOrder || myOrders[0] || null}
             myOrders={myOrders}
+            archiveSummary={archiveSummary}
+            archivedOrders={archivedOrders}
+            loadingArchivedOrders={loadingArchivedOrders}
+            onLoadArchivedOrders={handleLoadArchivedOrders}
+            onDownloadArchiveTxt={handleDownloadArchiveTxt}
             onSelectOrder={(o) => setActiveTrackedOrder(o)}
             onRequireAuth={() => setAuthModalOpen(true)}
             onBackToMenu={() => setView('menu')}
@@ -1401,8 +1457,16 @@ export default function App() {
         <UserProfileModal
           user={user}
           myOrders={myOrders}
+          archiveSummary={archiveSummary}
+          archivedOrders={archivedOrders}
+          loadingArchivedOrders={loadingArchivedOrders}
+          onLoadArchivedOrders={handleLoadArchivedOrders}
+          onDownloadArchiveTxt={handleDownloadArchiveTxt}
           onClose={() => setProfileModalOpen(false)}
-          onOrdersLoaded={(freshOrders) => setMyOrders(freshOrders)}
+          onOrdersLoaded={(freshOrders, freshArchiveSummary) => {
+            setMyOrders(freshOrders);
+            if (freshArchiveSummary) setArchiveSummary(freshArchiveSummary);
+          }}
           onProfileUpdated={(updatedUser) => {
             setUser(updatedUser);
             if (updatedUser.savedAddress?.street && !selectedAddress) {

@@ -11,7 +11,9 @@ import {
   ShieldCheck,
   CalendarCheck2,
   XCircle,
-  ArrowLeft
+  ArrowLeft,
+  Cloud,
+  Download
 } from 'lucide-react';
 import { apiRequest } from '../api';
 
@@ -49,6 +51,11 @@ export default function OrderTracker({
   user,
   activeOrder,
   myOrders,
+  archiveSummary = null,
+  archivedOrders = [],
+  loadingArchivedOrders = false,
+  onLoadArchivedOrders,
+  onDownloadArchiveTxt,
   onSelectOrder,
   onRequireAuth,
   onBackToMenu
@@ -219,21 +226,47 @@ export default function OrderTracker({
         </div>
       )}
 
-      {myOrders.length > 0 && (
+      {(myOrders.length > 0 || archivedOrders.length > 0 || (archiveSummary?.orderCount || 0) > 0) && (
         <div className="sw-recent-orders-bar">
           <span>Your Orders:</span>
-          {myOrders.slice(0, 6).map((o) => (
+          {[...myOrders, ...archivedOrders.filter((ao) => !myOrders.some((m) => m.orderNumber === ao.orderNumber))]
+            .slice(0, 10)
+            .map((o) => (
+              <button
+                key={o._id || o.orderNumber}
+                className={`sw-ord-chip ${tracked?.orderNumber === o.orderNumber ? 'active' : ''}`}
+                onClick={() => {
+                  setTracked(o);
+                  setLookupInput(o.orderNumber);
+                }}
+              >
+                #{o.orderNumber} • {o.status}{o.isArchived ? ' (Archive)' : ''}
+              </button>
+            ))}
+          {(archiveSummary?.orderCount || 0) > 0 && archivedOrders.length === 0 && onLoadArchivedOrders && (
             <button
-              key={o._id}
-              className={`sw-ord-chip ${tracked?.orderNumber === o.orderNumber ? 'active' : ''}`}
-              onClick={() => {
-                setTracked(o);
-                setLookupInput(o.orderNumber);
-              }}
+              type="button"
+              className="sw-ord-chip"
+              style={{ background: '#fff7ed', borderColor: '#fb923c', color: '#9a3412' }}
+              disabled={loadingArchivedOrders}
+              onClick={onLoadArchivedOrders}
             >
-              #{o.orderNumber} • {o.status}
+              <Cloud size={12} style={{ marginRight: 4, verticalAlign: '-1px' }} />
+              {loadingArchivedOrders
+                ? 'Loading Archive...'
+                : `Load ${archiveSummary.orderCount} Archived`}
             </button>
-          ))}
+          )}
+          {user && onDownloadArchiveTxt && (myOrders.length > 0 || (archiveSummary?.orderCount || 0) > 0) && (
+            <button
+              type="button"
+              className="sw-ord-chip"
+              onClick={onDownloadArchiveTxt}
+            >
+              <Download size={12} style={{ marginRight: 4, verticalAlign: '-1px' }} />
+              Export .txt
+            </button>
+          )}
         </div>
       )}
 

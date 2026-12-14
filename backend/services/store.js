@@ -4,6 +4,7 @@ const path = require('path');
 const crypto = require('crypto');
 
 const supabase = require('./supabase');
+const cloudinaryArchive = require('./cloudinaryArchive');
 const { normalizeIndianPhone } = require('./whatsappNotifications');
 const { calculateDeliveryBreakdown } = require('./deliveryPricing');
 const { createSeedData, makeId } = require('../data/seedData');
@@ -479,6 +480,7 @@ async function initDataStore() {
         schemaPending = false;
         supabase.setActive(true, true);
         await ensureSupabaseSeeded(existingProducts);
+        await loadCloudinaryConfigFromStore().catch(() => {});
         console.log('✅ Connected to Supabase PostgreSQL REST API:', process.env.SUPABASE_URL);
         return;
       } catch (err) {
@@ -510,6 +512,7 @@ async function initDataStore() {
   schemaPending = false;
   supabase.setActive(false, null);
   loadLocalDb();
+  await loadCloudinaryConfigFromStore().catch(() => {});
   console.log(
     '📦 Supabase credentials not set — using local persistent JSON document database (backend/data/database.json).'
   );
@@ -1692,11 +1695,12 @@ async function findOrCreateGoogleUser({ name, email, avatar, googleId }) {
 }
 
 async function getCustomersWithStats() {
-  const [users, orders] = await Promise.all([
+  const [users, orders, archiveState] = await Promise.all([
     useSupabase
       ? supabase.select('users', { order: 'created_at.desc' }).then((rows) => rows.map(rowToUser))
       : Promise.resolve([...memoryDb.users]),
-    getOrders(null)
+    getOrders(null),
+    readArchiveState()
   ]);
 
   const map = new Map();
@@ -1710,6 +1714,8 @@ async function getCustomersWithStats() {
       role: u.role,
       totalOrders: 0,
       totalSpent: 0,
+      archivedOrders: 0,
+      archiveTxtUrl: '',
       lastOrderAt: null,
       createdAt: u.createdAt
     });
@@ -1731,6 +1737,8 @@ async function getCustomersWithStats() {
         role: 'customer',
         totalOrders: 0,
         totalSpent: 0,
+        archivedOrders: 0,
+        archiveTxtUrl: '',
         lastOrderAt: o.createdAt,
         createdAt: o.createdAt
       });
@@ -1746,7 +1754,334 @@ async function getCustomersWithStats() {
     }
   }
 
+  for (const [key, arch] of Object.entries(archiveState.customers || {})) {
+    if (!map.has(key)) {
+      map.set(key, {
+        _id: arch.slug || key,
+        name: arch.name || 'Customer',
+        email: arch.email || '',
+        phone: arch.phone || '',
+        role: 'customer',
+        totalOrders: 0,
+        totalSpent: 0,
+        archivedOrders: 0,
+        archiveTxtUrl: '',
+        lastOrderAt: arch.lastOrderAt || arch.updatedAt,
+        createdAt: arch.updatedAt || arch.lastOrderAt
+      });
+    }
+    const entry = map.get(key);
+    entry.archivedOrders += Number(arch.orderCount || 0);
+    entry.totalOrders += Number(arch.orderCount || 0);
+    entry.totalSpent += Number(arch.totalSpent || 0);
+    if (arch.txtUrl) entry.archiveTxtUrl = arch.txtUrl;
+    if (!entry.phone && arch.phone) entry.phone = arch.phone;
+    if (arch.lastOrderAt && (!entry.lastOrderAt || new Date(arch.lastOrderAt) > new Date(entry.lastOrderAt))) {
+      entry.lastOrderAt = arch.lastOrderAt;
+    }
+  }
+
   return Array.from(map.values()).sort((a, b) => b.totalSpent - a.totalSpent);
+}
+
+// ---------- CLOUDINARY ARCHIVE FOR OLD USER ORDERS ----------
+const DEFAULT_ARCHIVE_STATE = () => ({
+  customers: {},
+  summary: {
+    archivedOrderCount: 0,
+    archivedDeliveredCount: 0,
+    archivedTotalRevenue: 0,
+    archivedCustomersCount: 0,
+    lastArchivedAt: null
+  }
+});
+
+async function loadCloudinaryConfigFromStore() {
+  if (useSupabase) {
+    const row = await supabase
+      .selectOne('chat_data', { filters: ['id=eq.cloudinary_config'] })
+      .catch(() => null);
+    const saved = Array.isArray(row?.cancellations) ? row.cancellations[0] : row?.cancellations;
+    if (saved) cloudinaryArchive.loadPersistedCredentials(saved);
+    return;
+  }
+  if (memoryDb?.cloudinaryConfig) {
+    cloudinaryArchive.loadPersistedCredentials(memoryDb.cloudinaryConfig);
+  }
+}
+
+async function saveCloudinaryConfig(payload = {}) {
+  const creds = cloudinaryArchive.setRuntimeCredentials(payload);
+  if (useSupabase) {
+    await supabase.insert(
+      'chat_data',
+      {
+        id: 'cloudinary_config',
+        cancellations: [creds],
+        enquiries: [],
+        updated_at: new Date().toISOString()
+      },
+      { upsert: true, onConflict: 'id' }
+    );
+  } else {
+    memoryDb.cloudinaryConfig = creds;
+    saveLocalDb();
+  }
+  return cloudinaryArchive.getPublicStatus();
+}
+
+async function readArchiveState() {
+  if (useSupabase) {
+    const row = await supabase
+      .selectOne('chat_data', { filters: ['id=eq.order_archive_index'] })
+      .catch(() => null);
+    const summaryObj = Array.isArray(row?.cancellations) ? row.cancellations[0] : row?.cancellations;
+    const customersObj = Array.isArray(row?.enquiries) ? row.enquiries[0] : row?.enquiries;
+    return {
+      customers: customersObj && typeof customersObj === 'object' ? customersObj : {},
+      summary:
+        summaryObj && typeof summaryObj === 'object'
+          ? { ...DEFAULT_ARCHIVE_STATE().summary, ...summaryObj }
+          : DEFAULT_ARCHIVE_STATE().summary
+    };
+  }
+  if (memoryDb?.orderArchiveIndex && typeof memoryDb.orderArchiveIndex === 'object') {
+    return {
+      customers: memoryDb.orderArchiveIndex.customers || {},
+      summary: { ...DEFAULT_ARCHIVE_STATE().summary, ...(memoryDb.orderArchiveIndex.summary || {}) }
+    };
+  }
+  return DEFAULT_ARCHIVE_STATE();
+}
+
+async function writeArchiveState(state) {
+  const cleanState = {
+    customers: state?.customers || {},
+    summary: { ...DEFAULT_ARCHIVE_STATE().summary, ...(state?.summary || {}) }
+  };
+  if (useSupabase) {
+    await supabase.insert(
+      'chat_data',
+      {
+        id: 'order_archive_index',
+        cancellations: [cleanState.summary],
+        enquiries: [cleanState.customers],
+        updated_at: new Date().toISOString()
+      },
+      { upsert: true, onConflict: 'id' }
+    );
+  } else {
+    memoryDb.orderArchiveIndex = cleanState;
+    saveLocalDb();
+  }
+  return cleanState;
+}
+
+async function getArchiveOverview() {
+  const [orders, archiveState] = await Promise.all([getOrders(null), readArchiveState()]);
+  const now = Date.now();
+  const completed = orders.filter((o) => ['Delivered', 'Cancelled'].includes(o.status));
+  const activeCount = orders.length - completed.length;
+  const ageDays = (o) => (now - new Date(o.updatedAt || o.createdAt).getTime()) / 86400000;
+
+  return {
+    cloudinary: cloudinaryArchive.getPublicStatus(),
+    summary: archiveState.summary,
+    liveDatabase: {
+      totalLiveOrders: orders.length,
+      activeOrdersCount: activeCount,
+      completedOrdersCount: completed.length,
+      eligible7Days: completed.filter((o) => ageDays(o) >= 7).length,
+      eligible30Days: completed.filter((o) => ageDays(o) >= 30).length,
+      eligible90Days: completed.filter((o) => ageDays(o) >= 90).length
+    }
+  };
+}
+
+async function archiveOrdersToCloudinary({ olderThanDays = 30 } = {}) {
+  if (!cloudinaryArchive.isConfigured()) {
+    const err = new Error('Configure Cloudinary Cloud Name, API Key, and API Secret first.');
+    err.status = 400;
+    throw err;
+  }
+
+  const days = Math.max(0, Number(olderThanDays) || 0);
+  const cutoffMs = Date.now() - days * 86400000;
+  const allOrders = await getOrders(null);
+  const eligible = allOrders.filter((o) => {
+    if (!['Delivered', 'Cancelled'].includes(o.status)) return false;
+    if (days === 0) return true;
+    const refTime = new Date(o.updatedAt || o.createdAt).getTime();
+    return Number.isFinite(refTime) && refTime <= cutoffMs;
+  });
+
+  if (eligible.length === 0) {
+    const state = await readArchiveState();
+    return {
+      archivedCount: 0,
+      customersUpdated: 0,
+      summary: state.summary,
+      message: `No Delivered/Cancelled orders older than ${days} days found to archive.`
+    };
+  }
+
+  const groups = new Map();
+  for (const ord of eligible) {
+    const key = customerIdentityKey(ord.user?.email, ord.user?.phone, ord.user?.id);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(ord);
+  }
+
+  const archiveState = await readArchiveState();
+  const archivedIds = [];
+  let customersUpdated = 0;
+
+  for (const [key, groupOrders] of groups.entries()) {
+    const existing = archiveState.customers[key];
+    const sampleUser = groupOrders[0]?.user || {};
+    const cleanEmail = ['customer@shreemithai.in', 'guest@customer.in'].includes(
+      String(sampleUser.email || '').trim().toLowerCase()
+    )
+      ? ''
+      : sampleUser.email || existing?.email || '';
+
+    const uploaded = await cloudinaryArchive.uploadCustomerOrderArchive({
+      customerKey: key,
+      customerInfo: {
+        name: sampleUser.name || existing?.name || 'Customer',
+        email: cleanEmail,
+        phone: sampleUser.phone || existing?.phone || '',
+        existingJsonUrl: existing?.jsonUrl || ''
+      },
+      newOrders: groupOrders
+    });
+
+    archiveState.customers[key] = {
+      key,
+      slug: uploaded.slug,
+      name: sampleUser.name || existing?.name || 'Customer',
+      email: cleanEmail,
+      phone: sampleUser.phone || existing?.phone || '',
+      jsonUrl: uploaded.jsonUrl,
+      txtUrl: uploaded.txtUrl,
+      orderCount: uploaded.orderCount,
+      deliveredCount: uploaded.deliveredCount,
+      totalSpent: uploaded.totalSpent,
+      lastOrderAt: uploaded.lastOrderAt,
+      updatedAt: uploaded.updatedAt
+    };
+    customersUpdated += 1;
+    for (const ord of groupOrders) {
+      archivedIds.push(ord._id);
+    }
+  }
+
+  const allCustomers = Object.values(archiveState.customers);
+  archiveState.summary = {
+    archivedOrderCount: allCustomers.reduce((s, c) => s + Number(c.orderCount || 0), 0),
+    archivedDeliveredCount: allCustomers.reduce((s, c) => s + Number(c.deliveredCount || 0), 0),
+    archivedTotalRevenue: allCustomers.reduce((s, c) => s + Number(c.totalSpent || 0), 0),
+    archivedCustomersCount: allCustomers.length,
+    lastArchivedAt: new Date().toISOString()
+  };
+
+  // Persist index in Supabase/JSON BEFORE deleting order rows so archive links are never lost
+  await writeArchiveState(archiveState);
+
+  if (useSupabase) {
+    const chunkSize = 40;
+    for (let i = 0; i < archivedIds.length; i += chunkSize) {
+      const chunk = archivedIds.slice(i, i + chunkSize);
+      const inList = chunk.map((id) => supabase.encodeFilterValue(id)).join(',');
+      await supabase.del('orders', [`id=in.(${inList})`]);
+    }
+  } else {
+    const idSet = new Set(archivedIds.map(String));
+    memoryDb.orders = memoryDb.orders.filter((o) => !idSet.has(String(o._id)));
+    saveLocalDb();
+  }
+
+  return {
+    archivedCount: archivedIds.length,
+    customersUpdated,
+    summary: archiveState.summary,
+    message: `Archived ${archivedIds.length} completed orders across ${customersUpdated} customer histories to Cloudinary.`
+  };
+}
+
+function getMatchingArchiveEntries(user, archiveState) {
+  if (!user) return [];
+  const cleanEmail = String(user.email || '').trim().toLowerCase();
+  const cleanPhone = normalizeIndianPhone(user.phone);
+  const candidateKeys = new Set([
+    ...(cleanEmail && !PLACEHOLDER_EMAILS.has(cleanEmail) ? [`email:${cleanEmail}`] : []),
+    ...(cleanPhone ? [`phone:${cleanPhone}`] : []),
+    ...(user.id || user._id ? [customerIdentityKey(user.email, user.phone, user.id || user._id)] : [])
+  ]);
+
+  const matched = [];
+  for (const [key, entry] of Object.entries(archiveState.customers || {})) {
+    const entryEmail = String(entry.email || '').trim().toLowerCase();
+    const entryPhone = normalizeIndianPhone(entry.phone);
+    if (
+      candidateKeys.has(key) ||
+      (cleanEmail && !PLACEHOLDER_EMAILS.has(cleanEmail) && entryEmail === cleanEmail) ||
+      (cleanPhone && entryPhone && entryPhone === cleanPhone)
+    ) {
+      matched.push(entry);
+    }
+  }
+  return matched;
+}
+
+async function getUserArchiveSummary(user) {
+  const archiveState = await readArchiveState();
+  const entries = getMatchingArchiveEntries(user, archiveState);
+  return {
+    orderCount: entries.reduce((s, e) => s + Number(e.orderCount || 0), 0),
+    deliveredCount: entries.reduce((s, e) => s + Number(e.deliveredCount || 0), 0),
+    totalSpent: entries.reduce((s, e) => s + Number(e.totalSpent || 0), 0),
+    txtUrls: entries.map((e) => e.txtUrl).filter(Boolean)
+  };
+}
+
+async function getArchivedOrdersForUser(user) {
+  const archiveState = await readArchiveState();
+  const entries = getMatchingArchiveEntries(user, archiveState);
+  if (!entries.length) {
+    return {
+      orders: [],
+      archiveSummary: { orderCount: 0, deliveredCount: 0, totalSpent: 0, txtUrls: [] }
+    };
+  }
+
+  const fetched = await Promise.all(
+    entries.map((entry) => cloudinaryArchive.fetchArchivedJson(entry.jsonUrl))
+  );
+  const dedup = new Map();
+  for (const bundle of fetched) {
+    for (const ord of bundle?.orders || []) {
+      if (ord?.orderNumber) {
+        dedup.set(ord.orderNumber, { ...ord, isArchived: true });
+      }
+    }
+  }
+
+  const orders = Array.from(dedup.values()).sort(
+    (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+  );
+
+  return {
+    orders,
+    archiveSummary: {
+      orderCount: orders.length,
+      deliveredCount: orders.filter((o) => o.status === 'Delivered').length,
+      totalSpent: orders
+        .filter((o) => o.status === 'Delivered')
+        .reduce((s, o) => s + Number(o.totalAmount || 0), 0),
+      txtUrls: entries.map((e) => e.txtUrl).filter(Boolean)
+    }
+  };
 }
 
 module.exports = {
@@ -1783,5 +2118,10 @@ module.exports = {
   updateAdminPassword,
   getUserById,
   updateUserProfile,
-  getCustomersWithStats
+  getCustomersWithStats,
+  saveCloudinaryConfig,
+  getArchiveOverview,
+  archiveOrdersToCloudinary,
+  getUserArchiveSummary,
+  getArchivedOrdersForUser
 };
