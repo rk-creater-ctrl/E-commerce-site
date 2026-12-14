@@ -7,6 +7,7 @@ const router = express.Router();
 router.get('/', async (req, res) => {
   try {
     const reviews = await store.getReviews(req.query.productId || null);
+    res.set('Cache-Control', 'public, max-age=10, s-maxage=30, stale-while-revalidate=120');
     res.json({ reviews });
   } catch (err) {
     res.status(500).json({ error: err.message });

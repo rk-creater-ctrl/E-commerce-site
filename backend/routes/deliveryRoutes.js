@@ -19,6 +19,7 @@ router.get('/', async (_req, res) => {
 router.get('/public', async (_req, res) => {
   try {
     const cfg = await store.getDeliveryConfig();
+    res.set('Cache-Control', 'public, max-age=10, s-maxage=30, stale-while-revalidate=120');
     res.json({
       store: {
         shopName: cfg.shopName || 'Radha Swami Sweets',

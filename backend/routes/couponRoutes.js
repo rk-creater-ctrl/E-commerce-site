@@ -12,6 +12,11 @@ router.get('/', async (req, res) => {
     const filtered = activeOnly
       ? coupons.filter((c) => c.isActive && new Date(c.validUntil) >= now)
       : coupons;
+    if (activeOnly) {
+      res.set('Cache-Control', 'public, max-age=10, s-maxage=30, stale-while-revalidate=120');
+    } else {
+      res.set('Cache-Control', 'no-store');
+    }
     res.json({ coupons: filtered });
   } catch (err) {
     res.status(500).json({ error: err.message });

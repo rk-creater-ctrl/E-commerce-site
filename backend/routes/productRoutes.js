@@ -7,6 +7,7 @@ const router = express.Router();
 router.get('/', async (_req, res) => {
   try {
     const products = await store.getProducts();
+    res.set('Cache-Control', 'public, max-age=10, s-maxage=30, stale-while-revalidate=120');
     res.json({ products });
   } catch (err) {
     res.status(500).json({ error: err.message });

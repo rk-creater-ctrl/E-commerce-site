@@ -218,16 +218,41 @@ export async function apiRequest(path, options = {}) {
   }
 }
 
-export function subscribeRealtime(onEvent) {
+export function subscribeRealtime(onEvent, options = {}) {
   let lastVersion = null;
   let checking = false;
+  let stopped = false;
+  let timerId = null;
+  let lastPollAt = 0;
+
+  const resolveDelay = () => {
+    const base = Number(options.intervalMs || 3500);
+    const clamped = Number.isFinite(base) && base >= 2000 ? base : 3500;
+    return Math.round(clamped * (0.9 + Math.random() * 0.2));
+  };
+
+  const scheduleNext = () => {
+    if (stopped) return;
+    clearTimeout(timerId);
+    timerId = setTimeout(() => {
+      void checkSync();
+    }, resolveDelay());
+  };
 
   const checkSync = async () => {
-    if (checking) return;
+    if (stopped) return;
+    if (typeof document !== 'undefined' && document.hidden) {
+      return;
+    }
+    if (checking) {
+      scheduleNext();
+      return;
+    }
     checking = true;
+    lastPollAt = Date.now();
     try {
       const since = lastVersion === null ? '' : `?since=${lastVersion}`;
-      const res = await fetch(`${API_BASE}/api/sync${since}`);
+      const res = await fetch(`${API_BASE}/api/sync${since}`, { cache: 'no-store' });
       if (!res.ok) return;
       const data = await res.json();
       if (lastVersion !== null && data.version !== lastVersion) {
@@ -235,12 +260,13 @@ export function subscribeRealtime(onEvent) {
         const missedEvents = events.filter(
           (entry) => entry.version > lastVersion && entry.version <= data.version
         );
+        const meta = { version: data.version };
         if (missedEvents.length > 0) {
           missedEvents.forEach((entry) => {
-            onEvent(entry.event || 'analytics:updated', {});
+            onEvent(entry.event || 'analytics:updated', meta);
           });
         } else {
-          onEvent(data.lastEvent?.event || 'analytics:updated', {});
+          onEvent(data.lastEvent?.event || 'analytics:updated', meta);
         }
       }
       lastVersion = data.version;
@@ -248,10 +274,30 @@ export function subscribeRealtime(onEvent) {
       // ignore transient network error
     } finally {
       checking = false;
+      scheduleNext();
     }
   };
 
-  checkSync();
-  const pollTimer = setInterval(checkSync, 2500);
-  return () => clearInterval(pollTimer);
+  const handleVisibilityChange = () => {
+    if (stopped || typeof document === 'undefined' || document.hidden) return;
+    if (Date.now() - lastPollAt >= 2500) {
+      void checkSync();
+    } else {
+      scheduleNext();
+    }
+  };
+
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+  }
+
+  void checkSync();
+
+  return () => {
+    stopped = true;
+    clearTimeout(timerId);
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    }
+  };
 }

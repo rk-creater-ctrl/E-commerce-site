@@ -186,7 +186,8 @@ export function navigateToAdminDashboard(explicitToken = null) {
 }
 
 export async function apiRequest(path, options = {}) {
-  const token = getActiveToken();
+  const { skipAuth = false, headers: customHeaders, ...fetchOptions } = options;
+  const token = skipAuth ? null : getActiveToken();
   const validToken = token && token !== 'undefined' && token !== 'null' ? token : null;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 10000);
@@ -200,7 +201,7 @@ export async function apiRequest(path, options = {}) {
             'X-Auth-Token': validToken
           }
         : {}),
-      ...(options.headers || {})
+      ...(customHeaders || {})
     };
 
     const sep = path.includes('?') ? '&' : '?';
@@ -209,7 +210,7 @@ export async function apiRequest(path, options = {}) {
       : `${API_BASE}${path}`;
 
     const res = await fetch(finalUrl, {
-      ...options,
+      ...fetchOptions,
       headers,
       signal: controller.signal
     });
@@ -226,16 +227,45 @@ export async function apiRequest(path, options = {}) {
   }
 }
 
-export function subscribeRealtime(onEvent) {
+export function subscribeRealtime(onEvent, options = {}) {
   let lastVersion = null;
   let checking = false;
+  let stopped = false;
+  let timerId = null;
+  let lastPollAt = 0;
+
+  const resolveDelay = () => {
+    const base =
+      typeof options.getIntervalMs === 'function'
+        ? Number(options.getIntervalMs())
+        : Number(options.intervalMs || 18000);
+    const clamped = Number.isFinite(base) && base >= 2500 ? base : 18000;
+    const jitter = clamped * (0.9 + Math.random() * 0.2);
+    return Math.round(jitter);
+  };
+
+  const scheduleNext = () => {
+    if (stopped) return;
+    clearTimeout(timerId);
+    timerId = setTimeout(() => {
+      void checkSync();
+    }, resolveDelay());
+  };
 
   const checkSync = async () => {
-    if (checking) return;
+    if (stopped) return;
+    if (typeof document !== 'undefined' && document.hidden) {
+      return;
+    }
+    if (checking) {
+      scheduleNext();
+      return;
+    }
     checking = true;
+    lastPollAt = Date.now();
     try {
       const since = lastVersion === null ? '' : `?since=${lastVersion}`;
-      const res = await fetch(`${API_BASE}/api/sync${since}`);
+      const res = await fetch(`${API_BASE}/api/sync${since}`, { cache: 'no-store' });
       if (!res.ok) return;
       const data = await res.json();
       if (lastVersion !== null && data.version !== lastVersion) {
@@ -243,12 +273,13 @@ export function subscribeRealtime(onEvent) {
         const missedEvents = events.filter(
           (entry) => entry.version > lastVersion && entry.version <= data.version
         );
+        const meta = { version: data.version };
         if (missedEvents.length > 0) {
           missedEvents.forEach((entry) => {
-            onEvent(entry.event || 'products:updated', {});
+            onEvent(entry.event || 'products:updated', meta);
           });
         } else {
-          onEvent(data.lastEvent?.event || 'products:updated', {});
+          onEvent(data.lastEvent?.event || 'products:updated', meta);
         }
       }
       lastVersion = data.version;
@@ -256,10 +287,30 @@ export function subscribeRealtime(onEvent) {
       // ignore transient network error
     } finally {
       checking = false;
+      scheduleNext();
     }
   };
 
-  checkSync();
-  const pollTimer = setInterval(checkSync, 2500);
-  return () => clearInterval(pollTimer);
+  const handleVisibilityChange = () => {
+    if (stopped || typeof document === 'undefined' || document.hidden) return;
+    if (Date.now() - lastPollAt >= 3500) {
+      void checkSync();
+    } else {
+      scheduleNext();
+    }
+  };
+
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+  }
+
+  void checkSync();
+
+  return () => {
+    stopped = true;
+    clearTimeout(timerId);
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    }
+  };
 }

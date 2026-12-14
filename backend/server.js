@@ -61,13 +61,45 @@ app.use('/api', async (_req, _res, next) => {
   }
 });
 
-// Static food photography served to both Customer Website & Admin Dashboard
-app.use('/uploads', express.static(path.join(__dirname, 'public')));
+// Static food photography served with aggressive CDN/browser caching (fallback for /uploads/*)
+app.use(
+  '/uploads',
+  express.static(path.join(__dirname, 'public'), {
+    maxAge: '30d',
+    immutable: true
+  })
+);
 
 // Monotonic sync counter for real-time 2-way storefront <-> admin updates
 let syncVersion = 1;
 let lastSyncEvent = { event: 'init', version: 1, timestamp: Date.now() };
 const syncEventHistory = [];
+let syncReadCache = { expiresAt: 0, state: null };
+let syncReadInFlight = null;
+
+async function readSupabaseSyncStateCoalesced() {
+  const now = Date.now();
+  if (syncReadCache.state && now < syncReadCache.expiresAt) {
+    return syncReadCache.state;
+  }
+  if (!syncReadInFlight) {
+    syncReadInFlight = supabase
+      .selectOne('sync_state', { filters: ['id=eq.global'] })
+      .then((row) => {
+        const state = row || {
+          version: 1,
+          last_event: { event: 'init', version: 1, timestamp: Date.now() },
+          events: []
+        };
+        syncReadCache = { expiresAt: Date.now() + 1200, state };
+        return state;
+      })
+      .finally(() => {
+        syncReadInFlight = null;
+      });
+  }
+  return syncReadInFlight;
+}
 
 async function persistSyncEvent(event, ts) {
   try {
@@ -113,6 +145,7 @@ function broadcast(event, _payload = {}) {
   lastSyncEvent = { event, version: syncVersion, timestamp: ts };
   syncEventHistory.push(lastSyncEvent);
   if (syncEventHistory.length > 100) syncEventHistory.shift();
+  syncReadCache = { expiresAt: 0, state: null };
 
   if (supabase.isActive()) {
     persistSyncEvent(event, ts).catch((err) =>
@@ -124,15 +157,11 @@ function broadcast(event, _payload = {}) {
 app.set('broadcast', broadcast);
 
 app.get('/api/sync', async (req, res) => {
+  res.set('Cache-Control', 'no-store');
   const since = Number(req.query.since);
   if (supabase.isActive()) {
     try {
-      const state =
-        (await supabase.selectOne('sync_state', { filters: ['id=eq.global'] })) || {
-          version: 1,
-          last_event: { event: 'init', version: 1, timestamp: Date.now() },
-          events: []
-        };
+      const state = await readSupabaseSyncStateCoalesced();
       const events = Number.isSafeInteger(since)
         ? (state.events || []).filter((event) => Number(event.version) > since)
         : [];

@@ -221,19 +221,21 @@ export default function App() {
     };
   }, [user?.id, user?._id, handleCustomerLogout, notify]);
 
-  const fetchStoreData = useCallback(async () => {
+  const fetchStoreData = useCallback(async (cacheVersion = null) => {
+    const vParam = cacheVersion ? `?v=${encodeURIComponent(cacheVersion)}` : '';
+    const vJoin = cacheVersion ? `&v=${encodeURIComponent(cacheVersion)}` : '';
     try {
       const [prodRes, coupRes, storeRes, ordRes, revRes] = await Promise.all([
-        apiRequest('/api/products'),
-        apiRequest('/api/coupons?active=true'),
-        apiRequest('/api/delivery/public'),
+        apiRequest(`/api/products${vParam}`, { skipAuth: true }),
+        apiRequest(`/api/coupons?active=true${vJoin}`, { skipAuth: true }),
+        apiRequest(`/api/delivery/public${vParam}`, { skipAuth: true }),
         user
           ? apiRequest('/api/orders').catch((err) => {
               if (err?.status === 401) handleCustomerLogout();
               return { orders: [] };
             })
           : Promise.resolve({ orders: [] }),
-        apiRequest('/api/reviews')
+        apiRequest(`/api/reviews${vParam}`, { skipAuth: true })
       ]);
       setProducts(prodRes.products || []);
       setCoupons(coupRes.coupons || []);
@@ -332,43 +334,68 @@ export default function App() {
     return () => clearTimeout(timer);
   }, [orderConfirmation]);
 
-  // Real-time Instant Sync from Admin Dashboard
+  const viewRef = useRef(view);
+  const trackedOrderRef = useRef(activeTrackedOrder);
+
   useEffect(() => {
-    const unsub = subscribeRealtime((event) => {
-      if (event === 'products:updated') {
-        fetchStoreData();
-        notify('⚡ Menu & prices updated live!');
-      } else if (event === 'coupons:updated') {
-        fetchStoreData();
-        notify('🎟️ Store promo coupons updated live!');
-      } else if (event === 'delivery:updated') {
-        fetchStoreData();
-        notify('🛵 Delivery charges updated by store!');
-      } else if (event === 'reviews:updated') {
-        fetchStoreData();
-      } else if (event === 'orders:created' || event === 'orders:updated' || event === 'order:cancelled') {
-        fetchStoreData();
-        if (activeTrackedOrder?.orderNumber) {
-          const trackingToken = activeTrackedOrder.customerTrackingToken || '';
-          apiRequest(`/api/orders/track/${encodeURIComponent(activeTrackedOrder.orderNumber)}`, {
-            headers: trackingToken ? { 'X-Order-Tracking-Token': trackingToken } : {}
-          })
-            .then((res) => {
-              if (!res?.order) return;
-              const prevStatus = activeTrackedOrder.status;
-              setActiveTrackedOrder(
-                trackingToken ? { ...res.order, customerTrackingToken: trackingToken } : res.order
-              );
-              if (prevStatus && prevStatus !== res.order.status) {
-                notify(`📦 Order #${res.order.orderNumber} is now "${res.order.status}"!`);
-              }
+    viewRef.current = view;
+  }, [view]);
+
+  useEffect(() => {
+    trackedOrderRef.current = activeTrackedOrder;
+  }, [activeTrackedOrder]);
+
+  // Real-time Instant Sync from Admin Dashboard (visibility-aware & adaptive rate)
+  useEffect(() => {
+    const unsub = subscribeRealtime(
+      (event, meta) => {
+        const version = meta?.version || Date.now();
+        if (event === 'products:updated') {
+          fetchStoreData(version);
+          notify('⚡ Menu & prices updated live!');
+        } else if (event === 'coupons:updated') {
+          fetchStoreData(version);
+          notify('🎟️ Store promo coupons updated live!');
+        } else if (event === 'delivery:updated') {
+          fetchStoreData(version);
+          notify('🛵 Delivery charges updated by store!');
+        } else if (event === 'reviews:updated') {
+          fetchStoreData(version);
+        } else if (event === 'orders:created' || event === 'orders:updated' || event === 'order:cancelled') {
+          fetchStoreData(version);
+          const currentTracked = trackedOrderRef.current;
+          if (currentTracked?.orderNumber) {
+            const trackingToken = currentTracked.customerTrackingToken || '';
+            apiRequest(`/api/orders/track/${encodeURIComponent(currentTracked.orderNumber)}`, {
+              headers: trackingToken ? { 'X-Order-Tracking-Token': trackingToken } : {}
             })
-            .catch(() => {});
+              .then((res) => {
+                if (!res?.order) return;
+                const prevStatus = currentTracked.status;
+                setActiveTrackedOrder(
+                  trackingToken ? { ...res.order, customerTrackingToken: trackingToken } : res.order
+                );
+                if (prevStatus && prevStatus !== res.order.status) {
+                  notify(`📦 Order #${res.order.orderNumber} is now "${res.order.status}"!`);
+                }
+              })
+              .catch(() => {});
+          }
+        }
+      },
+      {
+        getIntervalMs: () => {
+          const tracked = trackedOrderRef.current;
+          const hasLiveOrder =
+            tracked &&
+            tracked.status &&
+            !['Delivered', 'Cancelled'].includes(tracked.status);
+          return viewRef.current === 'track' || hasLiveOrder ? 4000 : 20000;
         }
       }
-    });
+    );
     return unsub;
-  }, [fetchStoreData, activeTrackedOrder, notify]);
+  }, [fetchStoreData, notify]);
 
   const handleAddToCart = (product, variantObj, qtyToAdd = 1) => {
     if (!product?.inStock || !variantObj || Number(variantObj.price) <= 0) return;
