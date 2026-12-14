@@ -31,7 +31,9 @@ import {
   CreditCard,
   ShieldCheck,
   Menu as MenuIcon,
-  Cloud
+  Cloud,
+  Eye,
+  EyeOff
 } from 'lucide-react';
 import {
   apiRequest,
@@ -181,8 +183,10 @@ export default function App() {
     minOrderAmount: 300,
     maxDiscount: 200,
     description: '',
-    validUntil: new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10)
+    validUntil: new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10),
+    showOnWebsite: true
   });
+  const [showCouponsOnWebsite, setShowCouponsOnWebsite] = useState(true);
 
   const [replyDrafts, setReplyDrafts] = useState({});
   const [deliveryAgentDrafts, setDeliveryAgentDrafts] = useState({});
@@ -270,7 +274,12 @@ export default function App() {
 
       if (results[0].status === 'fulfilled') setProducts(results[0].value.products || []);
       if (results[1].status === 'fulfilled') setOrders(results[1].value.orders || []);
-      if (results[2].status === 'fulfilled') setCoupons(results[2].value.coupons || []);
+      if (results[2].status === 'fulfilled') {
+        setCoupons(results[2].value.coupons || []);
+        if (results[2].value.showCouponsOnWebsite !== undefined) {
+          setShowCouponsOnWebsite(results[2].value.showCouponsOnWebsite !== false);
+        }
+      }
       if (results[3].status === 'fulfilled') setReviews(results[3].value.reviews || []);
       if (results[4].status === 'fulfilled' && results[4].value.config) {
         setDeliveryConfig(results[4].value.config);
@@ -559,9 +568,48 @@ export default function App() {
         minOrderAmount: 300,
         maxDiscount: 200,
         description: '',
-        validUntil: new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10)
+        validUntil: new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10),
+        showOnWebsite: true
       });
-      showToast('Promo coupon published instantly to storefront!');
+      showToast('Promo coupon published!');
+      loadAllData();
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  };
+
+  const handleToggleStoreCoupons = async () => {
+    const nextVal = !showCouponsOnWebsite;
+    setShowCouponsOnWebsite(nextVal);
+    try {
+      await apiRequest('/api/coupons/visibility', {
+        method: 'PUT',
+        body: JSON.stringify({ showCouponsOnWebsite: nextVal })
+      });
+      showToast(
+        nextVal
+          ? '👁️ Coupons section is now SHOWN on the website.'
+          : '🙈 Coupons section is now HIDDEN on the website.'
+      );
+      loadAllData();
+    } catch (err) {
+      setShowCouponsOnWebsite(!nextVal);
+      showToast(err.message, 'error');
+    }
+  };
+
+  const handleToggleCouponVisibility = async (coupon) => {
+    const nextShow = coupon.showOnWebsite === false;
+    try {
+      await apiRequest(`/api/coupons/${coupon._id}`, {
+        method: 'PUT',
+        body: JSON.stringify({ showOnWebsite: nextShow })
+      });
+      showToast(
+        nextShow
+          ? `👁️ ${coupon.code} is now shown on website deals & cart.`
+          : `🙈 ${coupon.code} is now hidden from website display.`
+      );
       loadAllData();
     } catch (err) {
       showToast(err.message, 'error');
@@ -1732,10 +1780,45 @@ export default function App() {
 
         {/* COUPONS TAB */}
         {activeTab === 'coupons' && (
-          <div className="overview-columns">
-            <div className="panel-card">
-              <h3>Create New Promo Coupon</h3>
-              <form onSubmit={handleCreateCoupon} className="stack-form" style={{ marginTop: 14 }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+            <div
+              className="panel-card"
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                flexWrap: 'wrap',
+                gap: 12,
+                background: showCouponsOnWebsite ? '#fff7ed' : '#f8fafc',
+                border: `1.5px solid ${showCouponsOnWebsite ? '#fed7aa' : '#cbd5e1'}`
+              }}
+            >
+              <div>
+                <h3 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
+                  {showCouponsOnWebsite ? <Eye size={19} color="#FF5200" /> : <EyeOff size={19} color="#64748b" />}
+                  Website Coupons Visibility:{' '}
+                  <span style={{ color: showCouponsOnWebsite ? '#15803d' : '#b91c1c' }}>
+                    {showCouponsOnWebsite ? 'Shown on Website' : 'Hidden from Website'}
+                  </span>
+                </h3>
+                <p className="muted-note" style={{ marginTop: 4 }}>
+                  Turn off to hide the “Deals for you” section &amp; Cart coupon box across the customer website without deleting your coupons.
+                </p>
+              </div>
+              <button
+                type="button"
+                className={showCouponsOnWebsite ? 'btn-orange-primary' : 'stock-pill out'}
+                style={{ padding: '10px 18px', fontSize: 13 }}
+                onClick={handleToggleStoreCoupons}
+              >
+                {showCouponsOnWebsite ? 'Hide Coupons on Website' : 'Show Coupons on Website'}
+              </button>
+            </div>
+
+            <div className="overview-columns">
+              <div className="panel-card">
+                <h3>Create New Promo Coupon</h3>
+                <form onSubmit={handleCreateCoupon} className="stack-form" style={{ marginTop: 14 }}>
                 <div className="form-grid-2">
                   <div className="field">
                     <label>Coupon Code *</label>
@@ -1811,7 +1894,16 @@ export default function App() {
                   </div>
                 </div>
 
-                <button type="submit" className="btn-orange-primary">Publish Coupon Instantly</button>
+                <label className="switch-label" style={{ marginBottom: 6 }}>
+                  <input
+                    type="checkbox"
+                    checked={couponForm.showOnWebsite !== false}
+                    onChange={(e) => setCouponForm({ ...couponForm, showOnWebsite: e.target.checked })}
+                  />
+                  <span>Show on Website (“Deals for you” &amp; Cart suggestions)</span>
+                </label>
+
+                <button type="submit" className="btn-orange-primary">Publish Coupon</button>
               </form>
             </div>
 
@@ -1826,11 +1918,35 @@ export default function App() {
                         <span className="discount-tag">
                           {c.discountType === 'percentage' ? `${c.discountValue}% OFF` : `₹${c.discountValue} OFF`}
                         </span>
+                        {c.showOnWebsite === false && (
+                          <span
+                            style={{
+                              fontSize: 10.5,
+                              fontWeight: 700,
+                              padding: '2px 8px',
+                              borderRadius: 999,
+                              background: '#f1f5f9',
+                              color: '#475569'
+                            }}
+                          >
+                            Hidden on Site
+                          </span>
+                        )}
                       </div>
                       <p>{c.description || `Min Order ₹${c.minOrderAmount}`}</p>
                       <small>Min spend ₹{c.minOrderAmount} • Redeemed {c.usageCount || 0} times</small>
                     </div>
                     <div className="row-actions">
+                      <button
+                        type="button"
+                        className={`stock-pill ${c.showOnWebsite !== false ? 'in' : 'out'}`}
+                        title={c.showOnWebsite !== false ? 'Hide from website' : 'Show on website'}
+                        onClick={() => handleToggleCouponVisibility(c)}
+                        style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                      >
+                        {c.showOnWebsite !== false ? <Eye size={13} /> : <EyeOff size={13} />}
+                        {c.showOnWebsite !== false ? 'Shown' : 'Hidden'}
+                      </button>
                       <button
                         className={`stock-pill ${c.isActive ? 'in' : 'out'}`}
                         onClick={() => handleToggleCoupon(c)}
@@ -1845,6 +1961,7 @@ export default function App() {
                 ))}
               </div>
             </div>
+          </div>
           </div>
         )}
 

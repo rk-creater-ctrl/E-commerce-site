@@ -6,20 +6,47 @@ const router = express.Router();
 
 router.get('/', async (req, res) => {
   try {
-    const coupons = await store.getCoupons();
+    const [coupons, visibility] = await Promise.all([
+      store.getCoupons(),
+      store.getCouponVisibility()
+    ]);
     const activeOnly = req.query.active === 'true';
     const now = new Date();
     const filtered = activeOnly
-      ? coupons.filter((c) => c.isActive && new Date(c.validUntil) >= now)
+      ? visibility.showCouponsOnWebsite === false
+        ? []
+        : coupons.filter(
+            (c) => c.isActive && c.showOnWebsite !== false && new Date(c.validUntil) >= now
+          )
       : coupons;
     if (activeOnly) {
       res.set('Cache-Control', 'public, max-age=10, s-maxage=30, stale-while-revalidate=120');
     } else {
       res.set('Cache-Control', 'no-store');
     }
-    res.json({ coupons: filtered });
+    res.json({
+      coupons: filtered,
+      showCouponsOnWebsite: visibility.showCouponsOnWebsite !== false
+    });
   } catch (err) {
     res.status(500).json({ error: err.message });
+  }
+});
+
+router.put('/visibility', requireAdmin, async (req, res) => {
+  try {
+    const next = await store.updateCouponVisibility({
+      showCouponsOnWebsite: req.body?.showCouponsOnWebsite !== false
+    });
+    const broadcast = req.app.get('broadcast');
+    broadcast('coupons:updated', { showCouponsOnWebsite: next.showCouponsOnWebsite });
+    broadcast('delivery:updated', { showCouponsOnWebsite: next.showCouponsOnWebsite });
+    res.json({
+      success: true,
+      showCouponsOnWebsite: next.showCouponsOnWebsite
+    });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
   }
 });
 

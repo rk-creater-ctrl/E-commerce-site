@@ -18,7 +18,10 @@ router.get('/', async (_req, res) => {
 // Public store info for Customer Frontend (no admin charge setup clutter!)
 router.get('/public', async (_req, res) => {
   try {
-    const cfg = await store.getDeliveryConfig();
+    const [cfg, couponVis] = await Promise.all([
+      store.getDeliveryConfig(),
+      store.getCouponVisibility()
+    ]);
     res.set('Cache-Control', 'public, max-age=10, s-maxage=30, stale-while-revalidate=120');
     res.json({
       store: {
@@ -38,6 +41,7 @@ router.get('/public', async (_req, res) => {
         shopLng: cfg.shopLng || 81.2942,
         isStoreOpen: cfg.isStoreOpen,
         cashOnDeliveryEnabled: cfg.cashOnDeliveryEnabled !== false,
+        showCouponsOnWebsite: couponVis.showCouponsOnWebsite !== false,
         freeDeliveryEnabled: cfg.freeDeliveryEnabled,
         freeDeliveryMinOrder: cfg.freeDeliveryMinOrder,
         maxDeliveryDistanceKm: cfg.maxDeliveryDistanceKm

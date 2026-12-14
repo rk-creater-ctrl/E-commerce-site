@@ -136,7 +136,16 @@ export default function SwiggyCartView({
   }, [selectedAddress, subtotal]);
 
   useEffect(() => {
+    if (storeInfo?.showCouponsOnWebsite === false && appliedCoupon) {
+      setAppliedCoupon(null);
+      setCouponInput('');
+      setCouponFeedback('');
+    }
+  }, [storeInfo?.showCouponsOnWebsite, appliedCoupon]);
+
+  useEffect(() => {
     if (
+      storeInfo?.showCouponsOnWebsite !== false &&
       preselectedCouponCode &&
       subtotal > 0 &&
       !appliedCoupon &&
@@ -146,7 +155,7 @@ export default function SwiggyCartView({
       handleApplyCoupon(preselectedCouponCode);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [preselectedCouponCode, subtotal, appliedCoupon]);
+  }, [preselectedCouponCode, subtotal, appliedCoupon, storeInfo?.showCouponsOnWebsite]);
 
   const discountAmount = useMemo(() => {
     if (!appliedCoupon) return 0;
@@ -555,6 +564,7 @@ export default function SwiggyCartView({
             </label>
 
             {/* APPLY COUPON */}
+            {storeInfo?.showCouponsOnWebsite !== false && (
             <div className="sw-coupon-box">
               <div className="sw-coupon-input-row">
                 <TicketPercent size={17} color="#FF5200" />
@@ -607,6 +617,7 @@ export default function SwiggyCartView({
                 </div>
               )}
             </div>
+            )}
 
             {/* SWIGGY BILL DETAILS */}
             <div className="sw-bill-details">

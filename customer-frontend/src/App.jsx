@@ -1126,7 +1126,7 @@ export default function App() {
             ref={menuRef}
           >
             {/* SWIGGY DEALS FOR YOU CAROUSEL */}
-            {coupons.length > 0 && (
+            {storeInfo?.showCouponsOnWebsite !== false && coupons.length > 0 && (
               <section className="sw-deals-sec sw-reveal">
                 <h2>Deals for you</h2>
                 <div className="sw-deals-row">

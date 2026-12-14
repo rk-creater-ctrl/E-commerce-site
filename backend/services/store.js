@@ -641,12 +641,80 @@ async function deleteProduct(id) {
 }
 
 // ---------- COUPONS ----------
-async function getCoupons() {
+async function readCouponVisibilitySettings() {
   if (useSupabase) {
-    const rows = await supabase.select('coupons', { order: 'created_at.desc' });
-    return rows.map(rowToCoupon);
+    const row = await supabase
+      .selectOne('chat_data', { filters: ['id=eq.coupon_visibility_settings'] })
+      .catch(() => null);
+    const cfg = Array.isArray(row?.cancellations) ? row.cancellations[0] : row?.cancellations;
+    const hidden = Array.isArray(row?.enquiries) ? row.enquiries : [];
+    return {
+      showCouponsOnWebsite: cfg?.showCouponsOnWebsite !== false,
+      hiddenCodes: hidden.map((c) => String(c || '').trim().toUpperCase()).filter(Boolean)
+    };
   }
-  return [...memoryDb.coupons];
+  const local = memoryDb?.couponVisibility || {};
+  return {
+    showCouponsOnWebsite: local.showCouponsOnWebsite !== false,
+    hiddenCodes: Array.isArray(local.hiddenCodes)
+      ? local.hiddenCodes.map((c) => String(c || '').trim().toUpperCase()).filter(Boolean)
+      : []
+  };
+}
+
+async function writeCouponVisibilitySettings(nextSettings) {
+  const clean = {
+    showCouponsOnWebsite: nextSettings?.showCouponsOnWebsite !== false,
+    hiddenCodes: Array.from(
+      new Set(
+        (nextSettings?.hiddenCodes || [])
+          .map((c) => String(c || '').trim().toUpperCase())
+          .filter(Boolean)
+      )
+    )
+  };
+  if (useSupabase) {
+    await supabase.insert(
+      'chat_data',
+      {
+        id: 'coupon_visibility_settings',
+        cancellations: [{ showCouponsOnWebsite: clean.showCouponsOnWebsite }],
+        enquiries: clean.hiddenCodes,
+        updated_at: new Date().toISOString()
+      },
+      { upsert: true, onConflict: 'id' }
+    );
+  } else {
+    memoryDb.couponVisibility = clean;
+    saveLocalDb();
+  }
+  return clean;
+}
+
+async function getCouponVisibility() {
+  return readCouponVisibilitySettings();
+}
+
+async function updateCouponVisibility({ showCouponsOnWebsite } = {}) {
+  const current = await readCouponVisibilitySettings();
+  return writeCouponVisibilitySettings({
+    ...current,
+    showCouponsOnWebsite: showCouponsOnWebsite !== false
+  });
+}
+
+async function getCoupons() {
+  const [rawCoupons, vis] = await Promise.all([
+    useSupabase
+      ? supabase.select('coupons', { order: 'created_at.desc' }).then((rows) => rows.map(rowToCoupon))
+      : Promise.resolve([...memoryDb.coupons]),
+    readCouponVisibilitySettings()
+  ]);
+  const hiddenSet = new Set(vis.hiddenCodes || []);
+  return rawCoupons.map((c) => ({
+    ...c,
+    showOnWebsite: !hiddenSet.has(String(c.code || '').trim().toUpperCase())
+  }));
 }
 
 async function findCouponByCode(code) {
@@ -663,6 +731,16 @@ async function findCouponByCode(code) {
 
 async function createCoupon(data) {
   const cleanCode = String(data.code).trim().toUpperCase();
+  const showOnWebsite = data.showOnWebsite !== false;
+  if (!showOnWebsite) {
+    const currentVis = await readCouponVisibilitySettings();
+    if (!currentVis.hiddenCodes.includes(cleanCode)) {
+      await writeCouponVisibilitySettings({
+        ...currentVis,
+        hiddenCodes: [...currentVis.hiddenCodes, cleanCode]
+      });
+    }
+  }
   if (useSupabase) {
     const now = new Date().toISOString();
     try {
@@ -680,7 +758,7 @@ async function createCoupon(data) {
         created_at: now,
         updated_at: now
       });
-      return rowToCoupon(row);
+      return { ...rowToCoupon(row), showOnWebsite };
     } catch (err) {
       if (err?.code === '23505') {
         throw new Error(`Coupon code ${cleanCode} already exists`);
@@ -702,6 +780,7 @@ async function createCoupon(data) {
     description: data.description || '',
     validUntil: data.validUntil || new Date(Date.now() + 30 * 86400000).toISOString(),
     isActive: data.isActive !== undefined ? Boolean(data.isActive) : true,
+    showOnWebsite,
     usageCount: 0,
     createdAt: now,
     updatedAt: now
@@ -712,6 +791,7 @@ async function createCoupon(data) {
 }
 
 async function updateCoupon(id, updates) {
+  let updatedCoupon = null;
   if (useSupabase) {
     const patchPayload = { updated_at: new Date().toISOString() };
     if (updates.code !== undefined) patchPayload.code = String(updates.code).trim().toUpperCase();
@@ -729,33 +809,67 @@ async function updateCoupon(id, updates) {
       [`id=eq.${supabase.encodeFilterValue(id)}`],
       patchPayload
     );
-    return rowToCoupon(rows[0] || null);
+    updatedCoupon = rowToCoupon(rows[0] || null);
+  } else {
+    const idx = memoryDb.coupons.findIndex((c) => String(c._id) === String(id));
+    if (idx === -1) return null;
+    updatedCoupon = {
+      ...memoryDb.coupons[idx],
+      ...updates,
+      code: updates.code ? String(updates.code).trim().toUpperCase() : memoryDb.coupons[idx].code,
+      updatedAt: new Date().toISOString()
+    };
+    memoryDb.coupons[idx] = updatedCoupon;
+    saveLocalDb();
   }
-  const idx = memoryDb.coupons.findIndex((c) => String(c._id) === String(id));
-  if (idx === -1) return null;
-  const updated = {
-    ...memoryDb.coupons[idx],
-    ...updates,
-    code: updates.code ? String(updates.code).trim().toUpperCase() : memoryDb.coupons[idx].code,
-    updatedAt: new Date().toISOString()
+
+  if (!updatedCoupon) return null;
+
+  const currentVis = await readCouponVisibilitySettings();
+  const codeUpper = String(updatedCoupon.code || '').trim().toUpperCase();
+  if (updates.showOnWebsite !== undefined) {
+    const nextHidden = updates.showOnWebsite
+      ? currentVis.hiddenCodes.filter((c) => c !== codeUpper)
+      : Array.from(new Set([...currentVis.hiddenCodes, codeUpper]));
+    await writeCouponVisibilitySettings({ ...currentVis, hiddenCodes: nextHidden });
+    return { ...updatedCoupon, showOnWebsite: Boolean(updates.showOnWebsite) };
+  }
+
+  return {
+    ...updatedCoupon,
+    showOnWebsite: !(currentVis.hiddenCodes || []).includes(codeUpper)
   };
-  memoryDb.coupons[idx] = updated;
-  saveLocalDb();
-  return updated;
 }
 
 async function deleteCoupon(id) {
+  let deletedCode = '';
+  let ok = false;
   if (useSupabase) {
     const rows = await supabase.del('coupons', [`id=eq.${supabase.encodeFilterValue(id)}`]);
-    return rows.length > 0;
+    if (rows.length > 0) {
+      ok = true;
+      deletedCode = String(rows[0]?.code || '').trim().toUpperCase();
+    }
+  } else {
+    const found = memoryDb.coupons.find((c) => String(c._id) === String(id));
+    if (found) {
+      deletedCode = String(found.code || '').trim().toUpperCase();
+      memoryDb.coupons = memoryDb.coupons.filter((c) => String(c._id) !== String(id));
+      saveLocalDb();
+      ok = true;
+    }
   }
-  const before = memoryDb.coupons.length;
-  memoryDb.coupons = memoryDb.coupons.filter((c) => String(c._id) !== String(id));
-  if (memoryDb.coupons.length !== before) {
-    saveLocalDb();
-    return true;
+
+  if (ok && deletedCode) {
+    const vis = await readCouponVisibilitySettings();
+    if (vis.hiddenCodes.includes(deletedCode)) {
+      await writeCouponVisibilitySettings({
+        ...vis,
+        hiddenCodes: vis.hiddenCodes.filter((c) => c !== deletedCode)
+      });
+    }
   }
-  return false;
+  return ok;
 }
 
 async function incrementCouponUsage(code) {
@@ -2099,6 +2213,8 @@ module.exports = {
   updateProduct,
   deleteProduct,
   getCoupons,
+  getCouponVisibility,
+  updateCouponVisibility,
   findCouponByCode,
   createCoupon,
   updateCoupon,
