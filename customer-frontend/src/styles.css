@@ -7836,6 +7836,77 @@ body {
   }
 }
 
+/* ================= LOCAL REWA & SIRMOUR CHOWK SEO BAND ================= */
+.sw-local-seo-sec {
+  margin: 28px 0 36px;
+  padding: 26px 28px;
+  border-radius: 22px;
+  background: linear-gradient(135deg, #fffaf4 0%, #fff4e8 100%);
+  border: 1px solid #f2dcc9;
+  display: grid;
+  grid-template-columns: 1.15fr 0.95fr;
+  gap: 28px;
+  align-items: start;
+}
+
+.sw-local-seo-kicker {
+  display: inline-block;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  color: #ea580c;
+  margin-bottom: 8px;
+}
+
+.sw-local-seo-copy h2 {
+  font-size: clamp(18px, 2.2vw, 23px);
+  color: #27170f;
+  line-height: 1.25;
+  margin-bottom: 10px;
+}
+
+.sw-local-seo-copy p {
+  font-size: 13.5px;
+  line-height: 1.72;
+  color: #5c4b40;
+}
+
+.sw-local-seo-faqs {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sw-local-seo-faqs details {
+  background: #ffffff;
+  border: 1px solid #f0dfd0;
+  border-radius: 13px;
+  padding: 11px 14px;
+}
+
+.sw-local-seo-faqs summary {
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 750;
+  color: #27170f;
+  list-style: none;
+}
+
+.sw-local-seo-faqs details p {
+  margin-top: 8px;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: #6b5a4e;
+}
+
+@media (max-width: 860px) {
+  .sw-local-seo-sec {
+    grid-template-columns: 1fr;
+    padding: 20px 18px;
+    gap: 18px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

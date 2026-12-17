@@ -63,6 +63,36 @@ const MIND_CATEGORIES = [
 ];
 const TRACKING_ACCESS_KEY = 'shree_active_order_tracking';
 
+const ROUTE_PATH_MAP = {
+  '/': { view: 'menu' },
+  '/about': { view: 'about' },
+  '/about-us': { view: 'about' },
+  '/track': { view: 'track' },
+  '/cart': { view: 'cart' },
+  '/privacy-policy': { view: 'legal', legalSection: 'privacy' },
+  '/terms': { view: 'legal', legalSection: 'terms' },
+  '/refund-policy': { view: 'legal', legalSection: 'refund' },
+  '/delivery-policy': { view: 'legal', legalSection: 'shipping' }
+};
+
+function resolveRouteFromPath(pathname = '') {
+  const clean = String(pathname || '/').replace(/\/+$/, '') || '/';
+  return ROUTE_PATH_MAP[clean.toLowerCase()] || { view: 'menu' };
+}
+
+function getPathForState(view, legalSection) {
+  if (view === 'about') return '/about';
+  if (view === 'track') return '/track';
+  if (view === 'cart') return '/cart';
+  if (view === 'legal') {
+    if (legalSection === 'terms') return '/terms';
+    if (legalSection === 'refund') return '/refund-policy';
+    if (legalSection === 'shipping') return '/delivery-policy';
+    return '/privacy-policy';
+  }
+  return '/';
+}
+
 export default function App() {
   const [user, setUser] = useState(() => getSavedCustomerUser());
 
@@ -93,7 +123,9 @@ export default function App() {
   });
 
   const [addressModalOpen, setAddressModalOpen] = useState(false);
-  const [view, setView] = useState('menu'); // 'menu' | 'cart' | 'track'
+  const [view, setView] = useState(() =>
+    typeof window !== 'undefined' ? resolveRouteFromPath(window.location.pathname).view : 'menu'
+  ); // 'menu' | 'cart' | 'track' | 'about' | 'legal'
 
   const [products, setProducts] = useState([]);
   const [coupons, setCoupons] = useState([]);
@@ -118,7 +150,10 @@ export default function App() {
   const [sortBy, setSortBy] = useState('featured');
   const [search, setSearch] = useState('');
   const [preselectedCouponCode, setPreselectedCouponCode] = useState('');
-  const [legalSection, setLegalSection] = useState('privacy');
+  const [legalSection, setLegalSection] = useState(() => {
+    if (typeof window === 'undefined') return 'privacy';
+    return resolveRouteFromPath(window.location.pathname).legalSection || 'privacy';
+  });
   const [menuLoading, setMenuLoading] = useState(true);
 
   const [cart, setCart] = useState(() => {
@@ -151,6 +186,45 @@ export default function App() {
   const [navScrolled, setNavScrolled] = useState(false);
   const menuRef = useRef(null);
   const appRef = useRef(null);
+
+  useEffect(() => {
+    const onPopState = () => {
+      const next = resolveRouteFromPath(window.location.pathname);
+      setView(next.view);
+      if (next.legalSection) setLegalSection(next.legalSection);
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  useEffect(() => {
+    if (typeof document === 'undefined' || typeof window === 'undefined') return;
+    const targetPath = getPathForState(view, legalSection);
+    const currentClean = window.location.pathname.replace(/\/+$/, '') || '/';
+    if (currentClean !== targetPath) {
+      window.history.pushState({}, '', `${targetPath}${window.location.search}`);
+    }
+
+    const titleMap = {
+      about: 'About Radha Swami Sweets | Best Sweets & Family Restaurant in Sirmour Chowk, Rewa Since 2006',
+      cart: 'Your Cart & Secure Checkout | Radha Swami Sweets, Rewa',
+      track: 'Live Order Tracking & Delivery OTP | Radha Swami Sweets, Rewa',
+      legal: 'Store Policies, Privacy & Refunds | Radha Swami Sweets, Rewa',
+      menu:
+        selectedCategory && selectedCategory !== 'All'
+          ? `${selectedCategory} in Rewa | Radha Swami Sweets — Best Sweets Shop in Sirmour Chowk`
+          : 'Radha Swami Sweets — Best Sweets Shop, Bakery & Cakes in Sirmour Chowk, Rewa'
+    };
+    document.title = titleMap[view] || titleMap.menu;
+
+    let canonical = document.querySelector('link[rel="canonical"]');
+    if (!canonical) {
+      canonical = document.createElement('link');
+      canonical.setAttribute('rel', 'canonical');
+      document.head.appendChild(canonical);
+    }
+    canonical.setAttribute('href', `${window.location.origin}${targetPath}`);
+  }, [view, legalSection, selectedCategory]);
 
   useEffect(() => {
     const onScroll = () => {
@@ -1436,6 +1510,31 @@ export default function App() {
                     {storeInfo?.cashOnDeliveryEnabled !== false ? ', or Cash on Delivery.' : '.'}
                   </p>
                 </div>
+              </div>
+            </section>
+
+            {/* LOCAL SEO & FAQ SECTION FOR REWA / SIRMOUR CHOWK SEARCHES */}
+            <section className="sw-local-seo-sec sw-reveal" aria-label="About Radha Swami Sweets in Rewa">
+              <div className="sw-local-seo-copy">
+                <span className="sw-local-seo-kicker">SIRMOUR CHOWK • TANSEN COMPLEX • REWA (MP)</span>
+                <h2>Best Pure Vegetarian Sweets, Eggless Cakes &amp; Bakery Shop in Rewa</h2>
+                <p>
+                  Serving families in <strong>Sirmour Chowk (Sirmaur Chowk), Narendra Nagar, Amaiya Colony, Civil Lines &amp; across Rewa</strong> since 2006, <strong>Radha Swami Sweets</strong> is your neighborhood destination for pure A2 cow ghee <strong>Kaju Katli, Gulab Jamun, Rasmalai, Motichoor Ladoo</strong>, custom <strong>Eggless Birthday Cakes</strong>, roasted <strong>Dry Fruits</strong>, festive <strong>Gift Hampers</strong>, crisp <strong>Namkeen</strong>, fresh bakery <strong>Cookies, Breads, Rusks</strong>, <strong>Matka Kulfi</strong> &amp; wholesome family dining.
+                </p>
+              </div>
+              <div className="sw-local-seo-faqs">
+                <details open>
+                  <summary>Where is Radha Swami Sweets located in Sirmour Chowk, Rewa?</summary>
+                  <p>Shop No. 10–11, Tansen Complex, Sirmour Chowk (Sirmaur Chowk), Narendra Nagar, Amaiya Colony, Rewa, Madhya Pradesh 486001. Open every day from 8:00 AM to 12:00 AM.</p>
+                </details>
+                <details>
+                  <summary>Which sweets and bakery items are available for online order?</summary>
+                  <p>Fresh pure veg Indian sweets, eggless celebration cakes, dry fruits, festive hampers, namkeen, cookies, breads, rusks, kulfi, and ice cream prepared daily.</p>
+                </details>
+                <details>
+                  <summary>Do you offer express home delivery in Rewa?</summary>
+                  <p>Yes — order online for 20–30 minute express delivery across Rewa with live GPS pin routing and 4-digit doorstep delivery OTP verification.</p>
+                </details>
               </div>
             </section>
           </main>

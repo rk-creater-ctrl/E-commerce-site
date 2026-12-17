@@ -261,6 +261,55 @@ app.use('/api/whatsapp', whatsappRoutes);
 chatRoutes.setBroadcast(broadcast);
 app.use('/api/chat', chatRoutes);
 
+function getSafeSiteOrigin(req) {
+  const rawHost = String(req.headers['x-forwarded-host'] || req.headers.host || '')
+    .split(',')[0]
+    .trim();
+  const safeHost = /^[A-Za-z0-9.-]+(:\d+)?$/.test(rawHost) ? rawHost : 'radhaswamisweets.in';
+  const proto = req.secure || req.headers['x-forwarded-proto'] === 'https' ? 'https' : 'http';
+  return `${proto}://${safeHost}`;
+}
+
+app.get('/robots.txt', (req, res) => {
+  const origin = getSafeSiteOrigin(req);
+  res.set('Content-Type', 'text/plain; charset=utf-8');
+  res.set('Cache-Control', 'public, max-age=3600, s-maxage=3600');
+  res.send(
+    [
+      'User-agent: *',
+      'Allow: /',
+      'Disallow: /admin-app/',
+      'Disallow: /api/',
+      `Sitemap: ${origin}/sitemap.xml`
+    ].join('\n')
+  );
+});
+
+app.get('/sitemap.xml', (req, res) => {
+  const origin = getSafeSiteOrigin(req);
+  const lastmod = new Date().toISOString().slice(0, 10);
+  const pages = [
+    { loc: '/', changefreq: 'daily', priority: '1.0' },
+    { loc: '/about', changefreq: 'weekly', priority: '0.9' },
+    { loc: '/privacy-policy', changefreq: 'monthly', priority: '0.4' },
+    { loc: '/terms', changefreq: 'monthly', priority: '0.4' },
+    { loc: '/refund-policy', changefreq: 'monthly', priority: '0.4' },
+    { loc: '/delivery-policy', changefreq: 'monthly', priority: '0.4' }
+  ];
+  const xml = [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+    ...pages.map(
+      (p) =>
+        `  <url>\n    <loc>${origin}${p.loc}</loc>\n    <lastmod>${lastmod}</lastmod>\n    <changefreq>${p.changefreq}</changefreq>\n    <priority>${p.priority}</priority>\n  </url>`
+    ),
+    '</urlset>'
+  ].join('\n');
+  res.set('Content-Type', 'application/xml; charset=utf-8');
+  res.set('Cache-Control', 'public, max-age=3600, s-maxage=3600');
+  res.send(xml);
+});
+
 // Serve Admin Dashboard build at /admin-app (and /admin convenience redirect)
 const adminNestedDistPath = path.join(__dirname, '..', 'admin-dashboard', 'dist', 'admin-app');
 const adminDistPath = fs.existsSync(path.join(adminNestedDistPath, 'index.html'))
