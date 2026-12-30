@@ -46,7 +46,14 @@ import ChatWidget from './components/ChatWidget';
 import UserProfileModal from './components/UserProfileModal';
 import AboutUsPage from './components/AboutUsPage';
 import LegalPoliciesPage from './components/LegalPoliciesPage';
-import { TypewriterText, useScrollReveal } from './components/MotionPrimitives';
+import {
+  TypewriterText,
+  useScrollReveal,
+  useGlidingIndicator,
+  getClickOriginStyle,
+  MagneticButton,
+  useVelocityTilt
+} from './components/MotionPrimitives';
 
 const MIND_CATEGORIES = [
   { id: 'All', label: 'All Menu', img: '/uploads/images/kaju-katli.jpg' },
@@ -155,6 +162,21 @@ export default function App() {
     return resolveRouteFromPath(window.location.pathname).legalSection || 'privacy';
   });
   const [menuLoading, setMenuLoading] = useState(true);
+  const [searchFocused, setSearchFocused] = useState(false);
+  const [favoritesOnly, setFavoritesOnly] = useState(false);
+  const [favorites, setFavorites] = useState(() => {
+    try {
+      const saved = safeStorage.getItem('shree_favorites');
+      const parsed = saved ? JSON.parse(saved) : [];
+      return Array.isArray(parsed) ? parsed.map(String) : [];
+    } catch {
+      return [];
+    }
+  });
+  const [drawerOriginStyle, setDrawerOriginStyle] = useState({});
+  const navTrackRef = useRef(null);
+  const heroTiltPrimary = useVelocityTilt({ maxDeg: 7 });
+  const heroTiltSecondary = useVelocityTilt({ maxDeg: 7 });
 
   const [cart, setCart] = useState(() => {
     try {
@@ -651,11 +673,12 @@ export default function App() {
     .filter((p) => {
       const matchesCat = selectedCategory === 'All' || p.category === selectedCategory;
       const matchesPiece = !pieceOnly || (p.prices?.piece && Number(p.prices.piece) > 0);
+      const matchesFav = !favoritesOnly || favorites.includes(String(p._id));
       const matchesSearch =
         p.name.toLowerCase().includes(search.toLowerCase()) ||
         p.description.toLowerCase().includes(search.toLowerCase()) ||
         p.category.toLowerCase().includes(search.toLowerCase());
-      return matchesCat && matchesPiece && matchesSearch;
+      return matchesCat && matchesPiece && matchesFav && matchesSearch;
     })
     .sort((a, b) => {
       if (sortBy === 'price-asc') return getMinPrice(a) - getMinPrice(b);
@@ -667,6 +690,22 @@ export default function App() {
   const isSweetsCategory = ['Sweets', 'Gift Hampers'].includes(selectedCategory);
   const cartCount = cart.reduce((s, i) => s + i.quantity, 0);
   const cartTotal = cart.reduce((s, i) => s + i.unitPrice * i.quantity, 0);
+  const navGliderStyle = useGlidingIndicator(navTrackRef, '.sw-head-btn.active', [view, helpChatOpen]);
+
+  const handleToggleFavorite = useCallback(
+    (product) => {
+      const id = String(product?._id || '');
+      if (!id) return;
+      setFavorites((prev) => {
+        const exists = prev.includes(id);
+        const next = exists ? prev.filter((item) => item !== id) : [id, ...prev];
+        safeStorage.setItem('shree_favorites', JSON.stringify(next));
+        notify(exists ? `Removed ${product.name} from favourites` : `❤️ Saved ${product.name} to favourites`);
+        return next;
+      });
+    },
+    [notify]
+  );
 
   useScrollReveal(appRef, [view, selectedCategory, search, filteredProducts.length, reviews.length]);
 
@@ -770,10 +809,11 @@ export default function App() {
           </div>
 
           <nav className="sw-nav-links" aria-label="Primary navigation">
-            <div className="sw-nav-track">
+            <div className="sw-nav-track" ref={navTrackRef}>
+              <span className="sw-tab-glider" style={navGliderStyle} aria-hidden="true" />
               <button
                 type="button"
-                className={`sw-head-btn sw-desktop-nav-action ${view === 'menu' ? 'active' : ''}`}
+                className={`sw-head-btn sw-desktop-nav-action ${view === 'menu' && !helpChatOpen ? 'active' : ''}`}
                 onClick={handleMenuNavigation}
               >
                 <MenuIcon size={16} /> <span>Menu</span>
@@ -781,7 +821,7 @@ export default function App() {
 
               <button
                 type="button"
-                className={`sw-head-btn sw-desktop-nav-action ${view === 'about' ? 'active' : ''}`}
+                className={`sw-head-btn sw-desktop-nav-action ${view === 'about' && !helpChatOpen ? 'active' : ''}`}
                 onClick={handleOpenAboutUs}
               >
                 <Info size={16} /> <span>About Us</span>
@@ -789,7 +829,7 @@ export default function App() {
 
               <button
                 type="button"
-                className="sw-head-btn sw-desktop-nav-action"
+                className={`sw-head-btn sw-desktop-nav-action ${helpChatOpen ? 'active' : ''}`}
                 onClick={() => setHelpChatOpen(true)}
               >
                 <HelpCircle size={16} /> <span>Help</span>
@@ -797,7 +837,7 @@ export default function App() {
 
               <button
                 type="button"
-                className={`sw-head-btn sw-desktop-nav-action ${view === 'track' ? 'active' : ''}`}
+                className={`sw-head-btn sw-desktop-nav-action ${view === 'track' && !helpChatOpen ? 'active' : ''}`}
                 onClick={() => setView('track')}
               >
                 <Compass size={16} /> <span>Track Order</span>
@@ -855,20 +895,22 @@ export default function App() {
               </button>
             )}
 
-            <button
-              type="button"
+            <MagneticButton
               className={`sw-cart-nav-btn sw-mobile-cart ${cartCount > 0 ? 'has-items' : ''}`}
               onClick={() => setView('cart')}
             >
               <img className="sw-cart-icon" src="/cart-icon.png" alt="" />
               <span>Cart</span>
               <span className="cart-badge-num">{cartCount}</span>
-            </button>
+            </MagneticButton>
 
             <button
               type="button"
               className="sw-hamburger-btn"
-              onClick={() => setMobileMenuOpen(true)}
+              onClick={(e) => {
+                setDrawerOriginStyle(getClickOriginStyle(e, '92% 28px'));
+                setMobileMenuOpen(true);
+              }}
               aria-label="Open menu"
               aria-expanded={mobileMenuOpen}
             >
@@ -885,7 +927,8 @@ export default function App() {
           role="presentation"
         >
           <aside
-            className="sw-drawer-panel"
+            className="sw-drawer-panel sw-origin-menu"
+            style={drawerOriginStyle}
             role="dialog"
             aria-modal="true"
             aria-label="Store navigation menu"
@@ -1232,18 +1275,18 @@ export default function App() {
                   </p>
 
                   <div className="sw-hero-actions">
-                    <button
+                    <MagneticButton
                       className="sw-btn-hero-white"
                       onClick={() => menuRef.current?.scrollIntoView({ behavior: 'smooth' })}
                     >
                       Explore Fresh Menu <ArrowRight size={17} />
-                    </button>
-                    <button
+                    </MagneticButton>
+                    <MagneticButton
                       className="sw-btn-hero-glass"
                       onClick={() => setAddressModalOpen(true)}
                     >
                       <MapPin size={17} /> {selectedAddress ? 'Change Location' : 'Set Delivery Address'}
-                    </button>
+                    </MagneticButton>
                   </div>
 
                   <div className="sw-hero-metrics">
@@ -1254,7 +1297,13 @@ export default function App() {
                 </div>
 
                 <div className="sw-hero-cards">
-                <div className="sw-featured-visual">
+                <div
+                  className="sw-featured-visual sw-velocity-card"
+                  ref={heroTiltPrimary.ref}
+                  onMouseMove={heroTiltPrimary.onMouseMove}
+                  onMouseLeave={heroTiltPrimary.onMouseLeave}
+                >
+                  <span className="sw-tilt-glare" aria-hidden="true" />
                   <img src="/uploads/images/kaju-katli.jpg" alt="Kaju Katli" />
                   <div className="sw-visual-cap">
                     <span>Bestseller</span>
@@ -1262,7 +1311,13 @@ export default function App() {
                     <p>From ₹22 / Piece • ₹460 / 500g</p>
                   </div>
                 </div>
-                  <div className="sw-featured-visual secondary">
+                  <div
+                    className="sw-featured-visual secondary sw-velocity-card"
+                    ref={heroTiltSecondary.ref}
+                    onMouseMove={heroTiltSecondary.onMouseMove}
+                    onMouseLeave={heroTiltSecondary.onMouseLeave}
+                  >
+                    <span className="sw-tilt-glare" aria-hidden="true" />
                     <img src="/uploads/images/punjabi-samosa.jpg" alt="Hot Samosa" />
                     <div className="sw-visual-cap">
                       <span>Piping Hot</span>
@@ -1368,24 +1423,43 @@ export default function App() {
             )}
 
             {/* SEARCH + FILTER CHIPS */}
-            <section className="sw-filter-bar">
-              <div className="sw-search-box">
-                <Search size={18} color="#FF5200" />
+            <section className={`sw-filter-bar ${searchFocused || search ? 'search-expanded' : ''}`}>
+              <div className={`sw-search-box ${searchFocused ? 'is-focused' : ''} ${search ? 'has-query' : ''}`}>
+                <Search size={18} color="#FF5200" className="sw-search-icon" />
                 <input
                   type="text"
                   placeholder="Search sweets, cakes, dry fruits, cookies, kulfi..."
                   value={search}
+                  onFocus={() => setSearchFocused(true)}
+                  onBlur={() => setSearchFocused(false)}
                   onChange={(e) => setSearch(e.target.value)}
                 />
+                {search && (
+                  <button
+                    type="button"
+                    className="sw-search-clear-btn"
+                    aria-label="Clear search"
+                    onClick={() => setSearch('')}
+                  >
+                    <X size={14} />
+                  </button>
+                )}
               </div>
 
               <div className="sw-filter-chips">
                 <button
                   type="button"
-                  className={`sw-chip ${pieceOnly ? 'active' : ''}`}
+                  className={`sw-chip sw-toggle-squash ${pieceOnly ? 'active' : ''}`}
                   onClick={() => setPieceOnly((v) => !v)}
                 >
                   🧩 Buy by Piece
+                </button>
+                <button
+                  type="button"
+                  className={`sw-chip sw-toggle-squash ${favoritesOnly ? 'active' : ''}`}
+                  onClick={() => setFavoritesOnly((v) => !v)}
+                >
+                  ❤️ Saved{favorites.length > 0 ? ` (${favorites.length})` : ''}
                 </button>
 
                 <div className="sw-sort-pill">
@@ -1445,11 +1519,14 @@ export default function App() {
                   </button>
                 </div>
               ) : (
-                filteredProducts.map((p) => (
+                filteredProducts.map((p, idx) => (
                   <ProductCard
                     key={p._id}
                     product={p}
+                    handoffIndex={idx}
                     premium={isSweetsCategory}
+                    isFavorite={favorites.includes(String(p._id))}
+                    onToggleFavorite={handleToggleFavorite}
                     cart={cart}
                     onAddToCart={handleAddToCart}
                     onUpdateQty={handleUpdateQty}
@@ -1543,8 +1620,9 @@ export default function App() {
 
       {/* SWIGGY ICONIC BOTTOM STICKY VIEW CART BAR */}
       {view === 'menu' && cartCount > 0 && (
-        <button
-          type="button"
+        <MagneticButton
+          strength={0.18}
+          maxOffset={6}
           className="sw-bottom-cart-bar"
           aria-label={`View cart, ${cartCount} ${cartCount === 1 ? 'item' : 'items'}, total ₹${cartTotal}`}
           onClick={() => setView('cart')}
@@ -1557,7 +1635,7 @@ export default function App() {
             <span>VIEW CART</span>
             <img className="sw-cart-icon" src="/cart-icon.png" alt="" />
           </span>
-        </button>
+        </MagneticButton>
       )}
 
       <nav className="sw-mobile-bottom-nav" aria-label="Store navigation">

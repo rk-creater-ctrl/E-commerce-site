@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Star, Clock, Plus, Minus, MessageCircle } from 'lucide-react';
+import { useVelocityTilt, LiquidHeartButton } from './MotionPrimitives';
 
 const VARIANT_ORDER = ['piece', 'half', 'full', '250g', '500g', '1kg'];
 
@@ -31,7 +32,10 @@ export function getAvailableVariants(product) {
 
 export default function ProductCard({
   product,
+  handoffIndex = 0,
   premium = false,
+  isFavorite = false,
+  onToggleFavorite,
   cart,
   onAddToCart,
   onUpdateQty,
@@ -39,6 +43,7 @@ export default function ProductCard({
 }) {
   const variants = getAvailableVariants(product);
   const [selectedKey, setSelectedKey] = useState(variants[0]?.key || 'piece');
+  const tilt = useVelocityTilt({ maxDeg: 7, scale: 1.015 });
 
   useEffect(() => {
     if (!variants.some((v) => v.key === selectedKey) && variants.length > 0) {
@@ -54,13 +59,24 @@ export default function ProductCard({
 
   return (
     <article
-      className={`sw-prod-card sw-prod-animate ${premium ? 'sw-premium-sweet-card' : ''} ${
+      ref={tilt.ref}
+      onMouseMove={tilt.onMouseMove}
+      onMouseLeave={tilt.onMouseLeave}
+      style={{ '--handoff-idx': handoffIndex }}
+      className={`sw-prod-card sw-handoff-card sw-velocity-card ${premium ? 'sw-premium-sweet-card' : ''} ${
         !product.inStock ? 'soldout' : ''
       }`}
     >
+      <span className="sw-tilt-glare" aria-hidden="true" />
       <div className="sw-prod-media">
         <img src={product.image} alt={product.name} loading="lazy" />
         {product.badge && <span className="sw-top-badge">{product.badge}</span>}
+        <LiquidHeartButton
+          liked={isFavorite}
+          onToggle={() => onToggleFavorite?.(product)}
+          className="sw-prod-heart"
+          ariaLabel={isFavorite ? `Remove ${product.name} from favourites` : `Save ${product.name} to favourites`}
+        />
         <span className="sw-time-pill"><Clock size={11} /> {product.prepTimeMins || 12} MINS</span>
       </div>
 
@@ -88,7 +104,7 @@ export default function ProductCard({
               <button
                 type="button"
                 key={v.key}
-                className={`sw-var-chip ${activeVariant?.key === v.key ? 'active' : ''}`}
+                className={`sw-var-chip sw-toggle-squash ${activeVariant?.key === v.key ? 'active' : ''}`}
                 onClick={() => setSelectedKey(v.key)}
               >
                 <span>{v.shortLabel}</span>
@@ -151,7 +167,7 @@ export default function ProductCard({
             ) : (
               <button
                 type="button"
-                className="sw-add-btn"
+                className="sw-add-btn sw-toggle-squash"
                 onClick={() => onAddToCart(product, activeVariant, 1)}
               >
                 ADD <Plus size={14} />

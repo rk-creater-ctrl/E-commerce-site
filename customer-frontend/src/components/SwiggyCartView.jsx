@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { apiRequest } from '../api';
 import { loadRazorpayScript, launchDirectRazorpayCheckout } from './PaymentGatewayModal';
+import { ProgressActionButton, HoldToConfirmButton } from './MotionPrimitives';
 
 function isValidIndianMobile(phone) {
   const digits = String(phone || '').replace(/\D/g, '');
@@ -443,14 +444,15 @@ export default function SwiggyCartView({
                       <strong>Pay Online (UPI QR, GPay, PhonePe, Cards, Netbanking)</strong>
                       <p>Instant verification via Razorpay Payment Gateway</p>
                     </div>
-                    <button
-                      type="button"
+                    <ProgressActionButton
+                      loading={openingOnlinePay}
+                      loadingText="Opening Razorpay..."
                       className="sw-btn-green-pay"
                       disabled={openingOnlinePay || placingCod || Boolean(deliveryZoneError)}
                       onClick={handlePayOnlineDirect}
                     >
-                      {openingOnlinePay ? 'Opening Razorpay...' : `PROCEED TO PAY ₹${toPay}`}
-                    </button>
+                      {`PROCEED TO PAY ₹${toPay}`}
+                    </ProgressActionButton>
                   </div>
                 ) : (
                   <div className="sw-pay-hero-box" style={{ opacity: 0.85, borderStyle: 'dashed' }}>
@@ -467,14 +469,15 @@ export default function SwiggyCartView({
                       <strong>Pay on Delivery (Cash / UPI at Doorstep)</strong>
                       <p>Pay cash or scan delivery partner QR when order arrives</p>
                     </div>
-                    <button
-                      type="button"
+                    <ProgressActionButton
+                      loading={placingCod}
+                      loadingText="Confirming Order..."
                       className={onlinePaymentConfigured ? 'sw-outline-orange' : 'sw-btn-green-pay'}
                       disabled={placingCod || openingOnlinePay || Boolean(deliveryZoneError)}
                       onClick={() => finalizeOrder({ paymentMethod: 'Cash on Delivery' })}
                     >
-                      {placingCod ? 'Placing...' : `Place COD Order • ₹${toPay}`}
-                    </button>
+                      {`Place COD Order • ₹${toPay}`}
+                    </ProgressActionButton>
                   </div>
                 )}
               </div>
@@ -494,14 +497,14 @@ export default function SwiggyCartView({
                   {selectedAddress ? `${deliveryQuote.distanceKm} km away` : 'Select address'}
                 </span>
               </div>
-              <button
-                type="button"
+              <HoldToConfirmButton
+                onConfirm={onClearCart}
+                idleText="Hold to Clear"
+                holdingText="Clearing..."
+                doneText="Cleared!"
                 className="sw-clear-cart-btn"
-                onClick={onClearCart}
-                title="Remove all items from cart"
-              >
-                Clear
-              </button>
+                title="Press and hold to clear all items from cart"
+              />
             </div>
 
             {/* ITEMS LIST */}

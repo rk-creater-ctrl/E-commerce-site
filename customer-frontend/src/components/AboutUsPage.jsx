@@ -1,5 +1,12 @@
-import React, { useRef } from 'react';
-import { TypewriterText, CountUpNumber, useScrollReveal } from './MotionPrimitives';
+import React, { useRef, useState } from 'react';
+import {
+  TypewriterText,
+  CountUpNumber,
+  useScrollReveal,
+  MagneticButton,
+  useVelocityTilt,
+  LiquidHeartButton
+} from './MotionPrimitives';
 
 export default function AboutUsPage({
   storeInfo,
@@ -9,6 +16,9 @@ export default function AboutUsPage({
   onOpenAddress,
 }) {
   const rootRef = useRef(null);
+  const [storyLiked, setStoryLiked] = useState(true);
+  const tilt1 = useVelocityTilt({ maxDeg: 8 });
+  const tilt2 = useVelocityTilt({ maxDeg: 8 });
   const phones = storeInfo?.contactPhones || ['9755310549', '9630093056'];
   const instagram = storeInfo?.instagramHandle || '@radhaswamisweetsrewa';
   const instaSlug = instagram.replace(/^@/, '');
@@ -112,12 +122,12 @@ export default function AboutUsPage({
               Rewa comes together for life&apos;s everyday treats and biggest celebrations.
             </p>
             <div className="sw-ab-hero-actions">
-              <a className="sw-ab-button" href="#sw-ab-story" onClick={scrollToStory}>
+              <MagneticButton as="a" className="sw-ab-button" href="#sw-ab-story" onClick={scrollToStory}>
                 Discover our story <span>↓</span>
-              </a>
-              <button type="button" className="sw-ab-button-ghost" onClick={onExploreMenu}>
+              </MagneticButton>
+              <MagneticButton className="sw-ab-button-ghost" onClick={onExploreMenu}>
                 Explore Menu <span>→</span>
-              </button>
+              </MagneticButton>
             </div>
           </div>
 
@@ -129,12 +139,18 @@ export default function AboutUsPage({
               ✧
             </span>
             <img
-              className="sw-ab-hero-photo one"
+              ref={tilt1.ref}
+              onMouseMove={tilt1.onMouseMove}
+              onMouseLeave={tilt1.onMouseLeave}
+              className="sw-ab-hero-photo one sw-velocity-card"
               src="/assets/sweets-counter.jpg"
               alt="A colorful selection of sweets at Radha Swami"
             />
             <img
-              className="sw-ab-hero-photo two"
+              ref={tilt2.ref}
+              onMouseMove={tilt2.onMouseMove}
+              onMouseLeave={tilt2.onMouseLeave}
+              className="sw-ab-hero-photo two sw-velocity-card"
               src="/assets/dining-room.jpg"
               alt="Warm, welcoming dining area"
             />
@@ -170,9 +186,14 @@ export default function AboutUsPage({
               to someone, we&apos;re glad you&apos;re here.
             </p>
             <div className="sw-ab-story-foot">
-              <span className="sw-ab-seal" aria-hidden="true">
-                ♡
-              </span>
+              <LiquidHeartButton
+                liked={storyLiked}
+                onToggle={(next) => setStoryLiked(next)}
+                size={24}
+                className="sw-ab-seal"
+                ariaLabel="Send love to Radha Swami Sweets"
+                title="Click for Rewa love"
+              />
               <span>
                 Made fresh. Served warmly.
                 <br />

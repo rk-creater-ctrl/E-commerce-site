@@ -47,6 +47,7 @@ import AdminLogin from './components/AdminLogin';
 import ProductModal from './components/ProductModal';
 import RevenueChart from './components/RevenueChart';
 import ChatRequests from './components/ChatRequests';
+import { useAdminGlidingIndicator, AdminHoldToConfirmButton } from './components/AdminMotion';
 
 function timeAgo(dateStr) {
   if (!dateStr) return 'just now';
@@ -175,6 +176,8 @@ export default function App() {
   const [notificationSettingsOpen, setNotificationSettingsOpen] = useState(false);
   const notificationSettingsRef = useRef(notificationSettings);
   const commandSearchRef = useRef(null);
+  const sidebarNavRef = useRef(null);
+  const sidebarGliderStyle = useAdminGlidingIndicator(sidebarNavRef, '.nav-item.active', [activeTab, liveOrders.length]);
 
   const [couponForm, setCouponForm] = useState({
     code: '',
@@ -1194,7 +1197,8 @@ export default function App() {
           </button>
         </div>
 
-        <nav className="sidebar-nav">
+        <nav className="sidebar-nav" ref={sidebarNavRef}>
+          <span className="admin-sidebar-glider" style={sidebarGliderStyle} aria-hidden="true" />
           <span className="nav-section-label">Operations</span>
           <button
             className={`nav-item ${activeTab === 'overview' ? 'active' : ''}`}
@@ -1320,7 +1324,7 @@ export default function App() {
           <div className="topbar-right">
             <button
               type="button"
-              className={`store-live-toggle ${deliveryConfig.isStoreOpen ? 'open' : 'closed'}`}
+              className={`store-live-toggle admin-toggle-squash ${deliveryConfig.isStoreOpen ? 'open' : 'closed'}`}
               onClick={handleQuickStoreToggle}
               title="Click to toggle online ordering Open / Paused"
             >
@@ -1939,7 +1943,7 @@ export default function App() {
                     <div className="row-actions">
                       <button
                         type="button"
-                        className={`stock-pill ${c.showOnWebsite !== false ? 'in' : 'out'}`}
+                        className={`stock-pill admin-toggle-squash ${c.showOnWebsite !== false ? 'in' : 'out'}`}
                         title={c.showOnWebsite !== false ? 'Hide from website' : 'Show on website'}
                         onClick={() => handleToggleCouponVisibility(c)}
                         style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
@@ -1948,14 +1952,18 @@ export default function App() {
                         {c.showOnWebsite !== false ? 'Shown' : 'Hidden'}
                       </button>
                       <button
-                        className={`stock-pill ${c.isActive ? 'in' : 'out'}`}
+                        className={`stock-pill admin-toggle-squash ${c.isActive ? 'in' : 'out'}`}
                         onClick={() => handleToggleCoupon(c)}
                       >
                         {c.isActive ? 'Active' : 'Paused'}
                       </button>
-                      <button className="icon-btn danger" onClick={() => handleDeleteCoupon(c)}>
-                        <Trash2 size={15} />
-                      </button>
+                      <AdminHoldToConfirmButton
+                        onConfirm={() => handleDeleteCoupon(c)}
+                        idleContent={<Trash2 size={15} />}
+                        holdingText="Hold..."
+                        className="icon-btn danger"
+                        title={`Hold to delete coupon ${c.code}`}
+                      />
                     </div>
                   </div>
                 ))}
@@ -2444,11 +2452,12 @@ export default function App() {
                 </div>
                 <button
                   type="button"
-                  className="btn-orange-primary"
+                  className={`btn-orange-primary admin-progress-btn ${archivingOrders ? 'is-loading' : ''}`}
                   disabled={archivingOrders || !archiveOverview?.cloudinary?.configured}
                   onClick={handleRunCloudinaryArchive}
                 >
-                  {archivingOrders ? 'Uploading to Cloudinary…' : 'Archive Completed Orders Now'}
+                  <span className="admin-progress-sweep" aria-hidden="true" />
+                  <span>{archivingOrders ? 'Uploading to Cloudinary…' : 'Archive Completed Orders Now'}</span>
                 </button>
               </div>
 

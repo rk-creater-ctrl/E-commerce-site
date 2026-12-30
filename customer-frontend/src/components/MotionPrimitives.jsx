@@ -295,3 +295,359 @@ export function useScrollReveal(containerRef, deps = []) {
     };
   }, deps);
 }
+
+/**
+ * 3. Tab pill glide: tracks the active child tab and returns positioned indicator style.
+ */
+export function useGlidingIndicator(containerRef, activeSelector = '.active', deps = []) {
+  const [indicator, setIndicator] = useState({ left: 0, top: 0, width: 0, height: 0, visible: false });
+
+  useEffect(() => {
+    const update = () => {
+      const container = containerRef?.current;
+      if (!container) return;
+      const activeEl = container.querySelector(activeSelector);
+      if (!activeEl) {
+        setIndicator((prev) => (prev.visible ? { ...prev, visible: false } : prev));
+        return;
+      }
+      setIndicator({
+        left: activeEl.offsetLeft,
+        top: activeEl.offsetTop,
+        width: activeEl.offsetWidth,
+        height: activeEl.offsetHeight,
+        visible: activeEl.offsetWidth > 0,
+      });
+    };
+
+    const rafId = requestAnimationFrame(update);
+    window.addEventListener('resize', update);
+
+    let ro;
+    if (typeof ResizeObserver !== 'undefined' && containerRef?.current) {
+      ro = new ResizeObserver(update);
+      ro.observe(containerRef.current);
+    }
+
+    return () => {
+      cancelAnimationFrame(rafId);
+      window.removeEventListener('resize', update);
+      ro?.disconnect();
+    };
+  }, deps);
+
+  return {
+    transform: `translate3d(${indicator.left}px, ${indicator.top}px, 0)`,
+    width: `${indicator.width}px`,
+    height: `${indicator.height}px`,
+    opacity: indicator.visible ? 1 : 0,
+  };
+}
+
+/**
+ * 5. Origin-aware menu helper: computes click origin coordinates for scale transitions.
+ */
+export function getClickOriginStyle(event, fallbackOrigin = '92% 28px') {
+  if (!event || typeof window === 'undefined') {
+    return { '--origin-x': fallbackOrigin, transformOrigin: fallbackOrigin };
+  }
+  const rect = event.currentTarget?.getBoundingClientRect?.();
+  const x = rect ? Math.round(rect.left + rect.width / 2) : Math.round(event.clientX || window.innerWidth - 36);
+  const y = rect ? Math.round(rect.top + rect.height / 2) : Math.round(event.clientY || 32);
+  const origin = `${x}px ${y}px`;
+  return {
+    '--menu-origin-x': `${x}px`,
+    '--menu-origin-y': `${y}px`,
+    transformOrigin: origin,
+  };
+}
+
+function canUseFinePointer() {
+  if (typeof window === 'undefined' || !window.matchMedia) return false;
+  if (prefersReducedMotion()) return false;
+  return window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+}
+
+/**
+ * 6. Magnetic button: smoothly pulls CTA toward pointer on desktop hover.
+ */
+export function MagneticButton({
+  children,
+  strength = 0.26,
+  maxOffset = 8,
+  className = '',
+  style,
+  as: Tag = 'button',
+  ...rest
+}) {
+  const btnRef = useRef(null);
+
+  const handleMouseMove = (e) => {
+    if (!canUseFinePointer() || rest.disabled) return;
+    const el = btnRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const relX = e.clientX - (rect.left + rect.width / 2);
+    const relY = e.clientY - (rect.top + rect.height / 2);
+    const dx = Math.max(-maxOffset, Math.min(maxOffset, relX * strength));
+    const dy = Math.max(-maxOffset * 0.75, Math.min(maxOffset * 0.75, relY * strength));
+    el.style.transform = `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0)`;
+  };
+
+  const handleMouseLeave = () => {
+    const el = btnRef.current;
+    if (!el) return;
+    el.style.transform = 'translate3d(0px, 0px, 0)';
+  };
+
+  return (
+    <Tag
+      ref={btnRef}
+      className={`sw-magnetic-btn ${className}`.trim()}
+      style={style}
+      onMouseMove={handleMouseMove}
+      onMouseLeave={handleMouseLeave}
+      {...rest}
+    >
+      {children}
+    </Tag>
+  );
+}
+
+/**
+ * 7. Button to progress: morphs cleanly into a glowing progress bar pill while async work runs.
+ */
+export function ProgressActionButton({
+  loading = false,
+  success = false,
+  loadingText = 'Processing...',
+  successText = 'Confirmed!',
+  children,
+  className = '',
+  disabled = false,
+  type = 'button',
+  ...rest
+}) {
+  const stateClass = success ? 'is-success' : loading ? 'is-loading' : 'is-idle';
+  return (
+    <button
+      type={type}
+      disabled={disabled || loading}
+      className={`sw-progress-btn ${stateClass} ${className}`.trim()}
+      {...rest}
+    >
+      <span className="sw-progress-btn-track" aria-hidden="true" />
+      <span className="sw-progress-btn-content">
+        {loading && <span className="sw-progress-spinner" aria-hidden="true" />}
+        {loading ? loadingText : success ? `✓ ${successText}` : children}
+      </span>
+    </button>
+  );
+}
+
+/**
+ * 8. Velocity tilt: applies smooth pointer-velocity + position 3D tilt without React re-renders.
+ */
+export function useVelocityTilt({ maxDeg = 8, scale = 1.015 } = {}) {
+  const cardRef = useRef(null);
+  const lastRef = useRef({ x: 0, y: 0, t: 0 });
+  const decayTimerRef = useRef(null);
+
+  const onMouseMove = (e) => {
+    if (!canUseFinePointer()) return;
+    const el = cardRef.current;
+    if (!el) return;
+
+    const rect = el.getBoundingClientRect();
+    const now = performance.now();
+    const nx = ((e.clientX - rect.left) / Math.max(1, rect.width) - 0.5) * 2;
+    const ny = ((e.clientY - rect.top) / Math.max(1, rect.height) - 0.5) * 2;
+
+    const dt = Math.max(8, now - (lastRef.current.t || now));
+    const vx = lastRef.current.t ? (e.clientX - lastRef.current.x) / dt : 0;
+    const vy = lastRef.current.t ? (e.clientY - lastRef.current.y) / dt : 0;
+    lastRef.current = { x: e.clientX, y: e.clientY, t: now };
+
+    const rotY = Math.max(-maxDeg, Math.min(maxDeg, nx * (maxDeg * 0.55) + vx * 3.2));
+    const rotX = Math.max(-maxDeg, Math.min(maxDeg, -ny * (maxDeg * 0.55) - vy * 3.2));
+
+    el.style.transform = `perspective(900px) rotateX(${rotX.toFixed(2)}deg) rotateY(${rotY.toFixed(2)}deg) scale3d(${scale}, ${scale}, 1)`;
+    el.style.setProperty('--tilt-glare-x', `${Math.round((nx * 0.5 + 0.5) * 100)}%`);
+    el.style.setProperty('--tilt-glare-y', `${Math.round((ny * 0.5 + 0.5) * 100)}%`);
+
+    clearTimeout(decayTimerRef.current);
+    decayTimerRef.current = setTimeout(() => {
+      if (cardRef.current) {
+        cardRef.current.style.transform = `perspective(900px) rotateX(${(-ny * 2.2).toFixed(2)}deg) rotateY(${(nx * 2.2).toFixed(2)}deg) scale3d(1.01, 1.01, 1)`;
+      }
+    }, 110);
+  };
+
+  const onMouseLeave = () => {
+    clearTimeout(decayTimerRef.current);
+    lastRef.current = { x: 0, y: 0, t: 0 };
+    if (cardRef.current) {
+      cardRef.current.style.transform = '';
+    }
+  };
+
+  useEffect(() => () => clearTimeout(decayTimerRef.current), []);
+
+  return { ref: cardRef, onMouseMove, onMouseLeave };
+}
+
+/**
+ * 9. Hold to confirm: press & hold for durationMs to trigger critical/destructive actions safely.
+ */
+export function HoldToConfirmButton({
+  onConfirm,
+  durationMs = 950,
+  idleText = 'Hold to Clear',
+  holdingText = 'Keep Holding...',
+  doneText = 'Done!',
+  className = '',
+  disabled = false,
+  title = 'Press and hold to confirm',
+}) {
+  const [progress, setProgress] = useState(0);
+  const [holding, setHolding] = useState(false);
+  const [done, setDone] = useState(false);
+  const rafRef = useRef(0);
+  const startRef = useRef(0);
+
+  const cancelHold = () => {
+    cancelAnimationFrame(rafRef.current);
+    setHolding(false);
+    setProgress(0);
+  };
+
+  const beginHold = (e) => {
+    if (disabled || done) return;
+    if (e?.button !== undefined && e.button !== 0) return;
+    e?.preventDefault?.();
+    setHolding(true);
+    startRef.current = performance.now();
+
+    const step = (now) => {
+      const pct = Math.min(100, ((now - startRef.current) / durationMs) * 100);
+      setProgress(pct);
+      if (pct >= 100) {
+        setHolding(false);
+        setDone(true);
+        if (typeof navigator !== 'undefined' && navigator.vibrate) {
+          navigator.vibrate(14);
+        }
+        onConfirm?.();
+        setTimeout(() => {
+          setDone(false);
+          setProgress(0);
+        }, 700);
+        return;
+      }
+      rafRef.current = requestAnimationFrame(step);
+    };
+    rafRef.current = requestAnimationFrame(step);
+  };
+
+  useEffect(() => () => cancelAnimationFrame(rafRef.current), []);
+
+  return (
+    <button
+      type="button"
+      title={title}
+      disabled={disabled}
+      className={`sw-hold-btn ${holding ? 'is-holding' : ''} ${done ? 'is-done' : ''} ${className}`.trim()}
+      onPointerDown={beginHold}
+      onPointerUp={cancelHold}
+      onPointerLeave={cancelHold}
+      onPointerCancel={cancelHold}
+      onKeyDown={(e) => {
+        if ((e.key === ' ' || e.key === 'Enter') && !holding && !e.repeat) {
+          beginHold(e);
+        }
+      }}
+      onKeyUp={(e) => {
+        if (e.key === ' ' || e.key === 'Enter') {
+          cancelHold();
+        }
+      }}
+    >
+      <span
+        className="sw-hold-fill"
+        aria-hidden="true"
+        style={{ transform: `scaleX(${(progress / 100).toFixed(3)})` }}
+      />
+      <span className="sw-hold-label">
+        {done ? doneText : holding ? holdingText : idleText}
+      </span>
+    </button>
+  );
+}
+
+/**
+ * 10. Liquid heart: interactive SVG heart with rising wave fill + particle burst.
+ */
+let heartUidCounter = 0;
+
+export function LiquidHeartButton({
+  liked = false,
+  onToggle,
+  size = 20,
+  className = '',
+  ariaLabel = 'Save to favourites',
+  title = 'Save to favourites',
+}) {
+  const [clipId] = useState(() => {
+    heartUidCounter += 1;
+    return `sw-heart-clip-${heartUidCounter}`;
+  });
+  const [bursting, setBursting] = useState(false);
+
+  const handleClick = (e) => {
+    e.stopPropagation();
+    const nextLiked = !liked;
+    if (nextLiked) {
+      setBursting(true);
+      setTimeout(() => setBursting(false), 620);
+    }
+    onToggle?.(nextLiked, e);
+  };
+
+  return (
+    <button
+      type="button"
+      aria-label={ariaLabel}
+      aria-pressed={liked}
+      title={title}
+      onClick={handleClick}
+      className={`sw-liquid-heart-btn ${liked ? 'is-liked' : ''} ${bursting ? 'is-bursting' : ''} ${className}`.trim()}
+    >
+      <span className="sw-heart-burst" aria-hidden="true">
+        <i /><i /><i /><i /><i /><i />
+      </span>
+      <svg
+        width={size}
+        height={size}
+        viewBox="0 0 24 24"
+        className="sw-liquid-heart-svg"
+        aria-hidden="true"
+      >
+        <defs>
+          <clipPath id={clipId}>
+            <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" />
+          </clipPath>
+        </defs>
+        <g clipPath={`url(#${clipId})`}>
+          <path
+            className="sw-heart-liquid-wave"
+            d="M -24 6 Q -18 3 -12 6 T 0 6 T 12 6 T 24 6 T 36 6 V 28 H -24 Z"
+          />
+        </g>
+        <path
+          className="sw-heart-outline"
+          d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"
+        />
+      </svg>
+    </button>
+  );
+}

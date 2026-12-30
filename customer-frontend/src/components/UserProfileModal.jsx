@@ -14,6 +14,7 @@ import {
   RotateCcw
 } from 'lucide-react';
 import { apiRequest, setCustomerSession } from '../api';
+import { ProgressActionButton } from './MotionPrimitives';
 
 export default function UserProfileModal({
   user,
@@ -242,9 +243,16 @@ export default function UserProfileModal({
           </div>
 
           <div className="sw-profile-actions">
-            <button type="submit" className="sw-btn-orange" disabled={saving}>
-              {saving ? 'Saving...' : 'Save Profile'}
-            </button>
+            <ProgressActionButton
+              type="submit"
+              className="sw-btn-orange"
+              loading={saving}
+              success={Boolean(savedMsg) && !saving}
+              loadingText="Saving..."
+              successText="Profile Saved!"
+            >
+              Save Profile
+            </ProgressActionButton>
           </div>
         </form>
 

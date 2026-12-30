@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import { ShieldCheck, FileText, RotateCcw, Truck, ArrowLeft } from 'lucide-react';
+import { useGlidingIndicator } from './MotionPrimitives';
 
 const TABS = [
   { id: 'privacy', label: 'Privacy Policy', icon: ShieldCheck },
@@ -14,6 +15,8 @@ export default function LegalPoliciesPage({
   storeInfo,
   onBackToMenu,
 }) {
+  const tabsRef = useRef(null);
+  const gliderStyle = useGlidingIndicator(tabsRef, '.sw-legal-tab.active', [activeSection]);
   const shopName = storeInfo?.shopName || 'Radha Swami Sweets';
   const address =
     storeInfo?.shopAddress ||
@@ -33,7 +36,8 @@ export default function LegalPoliciesPage({
         </p>
       </div>
 
-      <div className="sw-legal-tabs" role="tablist">
+      <div className="sw-legal-tabs sw-gliding-tabs" ref={tabsRef} role="tablist">
+        <span className="sw-legal-glider" style={gliderStyle} aria-hidden="true" />
         {TABS.map((tab) => {
           const Icon = tab.icon;
           const active = activeSection === tab.id;

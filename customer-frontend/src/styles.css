@@ -7907,6 +7907,458 @@ body {
   }
 }
 
+/* ================= 10 INTERACTIVE MOTION PHYSICS ACROSS THE SITE ================= */
+
+/* 1. SEARCH EXPAND */
+.sw-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.sw-search-box {
+  flex: 1 1 310px;
+  transition: flex-grow 0.38s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.28s ease,
+    border-color 0.25s ease,
+    transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    background 0.25s ease;
+}
+
+.sw-search-box.is-focused,
+.sw-search-box.has-query {
+  flex: 2.35 1 460px;
+  border-color: #ff6a1a;
+  background: #fffdfb;
+  box-shadow: 0 10px 28px rgba(255, 90, 0, 0.14), 0 0 0 4px rgba(255, 90, 0, 0.11);
+  transform: translateY(-1px);
+}
+
+.sw-search-icon {
+  transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+  flex-shrink: 0;
+}
+
+.sw-search-box.is-focused .sw-search-icon {
+  transform: scale(1.14) rotate(-8deg);
+}
+
+.sw-search-clear-btn {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: none;
+  background: #ffedd5;
+  color: #c2410c;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  animation: swToggleSquashKey 0.32s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+.sw-search-clear-btn:hover {
+  background: #fed7aa;
+}
+
+/* 2. SKELETON HANDOFF */
+@keyframes swSkeletonHandoff {
+  0% {
+    opacity: 0;
+    filter: blur(5px);
+    transform: translateY(12px) scale(0.985);
+  }
+  100% {
+    opacity: 1;
+    filter: blur(0);
+    transform: translateY(0) scale(1);
+  }
+}
+
+.sw-handoff-card {
+  animation: swSkeletonHandoff 0.44s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: calc(min(var(--handoff-idx, 0), 8) * 40ms);
+}
+
+/* 3. TAB PILL GLIDE */
+.sw-nav-track {
+  position: relative;
+}
+
+.sw-tab-glider {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #ff5a00 0%, #ff7b00 100%);
+  box-shadow: 0 6px 16px rgba(255, 90, 0, 0.28);
+  pointer-events: none;
+  z-index: 0;
+  transition: transform 0.36s cubic-bezier(0.34, 1.35, 0.64, 1),
+    width 0.32s cubic-bezier(0.22, 1, 0.36, 1),
+    height 0.28s ease,
+    opacity 0.2s ease;
+}
+
+.sw-nav-track .sw-head-btn {
+  position: relative;
+  z-index: 1;
+}
+
+.sw-nav-track .sw-head-btn.active,
+.sw-nav-track .sw-head-btn.active:hover {
+  background: transparent;
+  box-shadow: none;
+  color: #ffffff;
+}
+
+.sw-legal-tabs.sw-gliding-tabs {
+  position: relative;
+  display: inline-flex;
+  padding: 5px;
+  border-radius: 16px;
+  background: #fff7ef;
+  border: 1px solid #f2decb;
+}
+
+.sw-legal-glider {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #ff5a00 0%, #ff7b00 100%);
+  box-shadow: 0 6px 14px rgba(255, 90, 0, 0.25);
+  pointer-events: none;
+  z-index: 0;
+  transition: transform 0.36s cubic-bezier(0.34, 1.35, 0.64, 1),
+    width 0.32s cubic-bezier(0.22, 1, 0.36, 1),
+    height 0.28s ease,
+    opacity 0.2s ease;
+}
+
+.sw-legal-tabs.sw-gliding-tabs .sw-legal-tab {
+  position: relative;
+  z-index: 1;
+  border: none;
+  background: transparent;
+  border-radius: 12px;
+}
+
+.sw-legal-tabs.sw-gliding-tabs .sw-legal-tab.active,
+.sw-legal-tabs.sw-gliding-tabs .sw-legal-tab.active:hover {
+  background: transparent;
+  color: #ffffff;
+}
+
+/* 4. TOGGLE SQUASH */
+@keyframes swToggleSquashKey {
+  0% {
+    transform: scale(1, 1);
+  }
+  30% {
+    transform: scale(1.13, 0.86);
+  }
+  65% {
+    transform: scale(0.95, 1.07);
+  }
+  100% {
+    transform: scale(1, 1);
+  }
+}
+
+.sw-toggle-squash {
+  transition: transform 0.24s cubic-bezier(0.34, 1.56, 0.64, 1), background 0.18s ease, border-color 0.18s ease, color 0.18s ease;
+}
+
+.sw-toggle-squash:active {
+  transform: scale(1.11, 0.85);
+}
+
+.sw-toggle-squash.active,
+.sw-nocontact-box input:checked {
+  animation: swToggleSquashKey 0.36s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+/* 5. ORIGIN-AWARE MENU */
+@keyframes swOriginMenuOpen {
+  0% {
+    opacity: 0;
+    transform: scale(0.84);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(1.015);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.sw-drawer-panel.sw-origin-menu {
+  animation: swOriginMenuOpen 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* 6. MAGNETIC BUTTON */
+.sw-magnetic-btn {
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.22s ease, background 0.2s ease;
+  will-change: transform;
+}
+
+/* 7. BUTTON TO PROGRESS */
+.sw-progress-btn {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  transition: transform 0.2s ease, border-radius 0.28s ease, background 0.25s ease, box-shadow 0.25s ease, opacity 0.2s ease;
+}
+
+.sw-progress-btn-track {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  opacity: 0;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, 0.32) 50%, rgba(255, 255, 255, 0) 100%);
+  transform: translateX(-100%);
+  pointer-events: none;
+}
+
+.sw-progress-btn.is-loading {
+  border-radius: 999px;
+}
+
+.sw-progress-btn.is-loading .sw-progress-btn-track {
+  opacity: 1;
+  animation: swProgressSweep 1.15s ease-in-out infinite;
+}
+
+.sw-progress-btn.is-success {
+  background: #15803d !important;
+  border-color: #15803d !important;
+  color: #ffffff !important;
+}
+
+.sw-progress-btn-content {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.sw-progress-spinner {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  border-top-color: currentColor;
+  animation: swSpin 0.7s linear infinite;
+}
+
+@keyframes swProgressSweep {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes swSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* 8. VELOCITY TILT */
+.sw-velocity-card {
+  position: relative;
+  transform-style: preserve-3d;
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.28s ease;
+  will-change: transform;
+}
+
+.sw-tilt-glare {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(
+    circle 180px at var(--tilt-glare-x, 50%) var(--tilt-glare-y, 50%),
+    rgba(255, 255, 255, 0.22),
+    transparent 70%
+  );
+  opacity: 0;
+  pointer-events: none;
+  z-index: 3;
+  transition: opacity 0.25s ease;
+}
+
+.sw-velocity-card:hover .sw-tilt-glare {
+  opacity: 1;
+}
+
+/* 9. HOLD TO CONFIRM */
+.sw-hold-btn {
+  position: relative;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+  transition: transform 0.16s ease, border-color 0.2s ease, color 0.2s ease;
+}
+
+.sw-hold-btn.is-holding {
+  transform: scale(0.96);
+  border-color: #dc2626 !important;
+  color: #b91c1c !important;
+}
+
+.sw-hold-fill {
+  position: absolute;
+  inset: 0;
+  background: rgba(239, 68, 68, 0.22);
+  transform-origin: left center;
+  transform: scaleX(0);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.sw-hold-btn.is-done .sw-hold-fill {
+  background: rgba(22, 163, 74, 0.2);
+}
+
+.sw-hold-label {
+  position: relative;
+  z-index: 1;
+}
+
+/* 10. LIQUID HEART */
+.sw-prod-media {
+  position: relative;
+}
+
+.sw-prod-heart {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 4;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.72);
+  background: rgba(255, 255, 255, 0.9);
+  backdrop-filter: blur(6px);
+  display: grid;
+  place-items: center;
+  box-shadow: 0 6px 14px rgba(15, 23, 42, 0.15);
+}
+
+.sw-liquid-heart-btn {
+  position: relative;
+  cursor: pointer;
+  padding: 0;
+  transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1), background 0.2s ease;
+}
+
+.sw-liquid-heart-btn:hover {
+  transform: scale(1.08);
+}
+
+.sw-liquid-heart-btn.is-bursting {
+  animation: swHeartPop 0.52s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@keyframes swHeartPop {
+  0% {
+    transform: scale(1);
+  }
+  35% {
+    transform: scale(1.34);
+  }
+  65% {
+    transform: scale(0.92);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.sw-heart-outline {
+  fill: transparent;
+  stroke: #b91c1c;
+  stroke-width: 1.8;
+  transition: stroke 0.25s ease;
+}
+
+.sw-liquid-heart-btn.is-liked .sw-heart-outline {
+  stroke: #e11d48;
+}
+
+.sw-heart-liquid-wave {
+  fill: #e11d48;
+  transform: translate(0, 22px);
+  transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.sw-liquid-heart-btn.is-liked .sw-heart-liquid-wave {
+  transform: translate(-10px, -2px);
+  animation: swLiquidSlosh 1.2s ease-in-out;
+}
+
+@keyframes swLiquidSlosh {
+  0% {
+    transform: translate(0, 20px);
+  }
+  50% {
+    transform: translate(-18px, -1px);
+  }
+  100% {
+    transform: translate(-10px, -2px);
+  }
+}
+
+.sw-heart-burst {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.sw-heart-burst i {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #ff5a00;
+  opacity: 0;
+  transform: translate(-50%, -50%) scale(0);
+}
+
+.sw-liquid-heart-btn.is-bursting .sw-heart-burst i {
+  animation: swHeartDroplet 0.58s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.sw-heart-burst i:nth-child(1) { --bx: 0px; --by: -22px; background: #e11d48; }
+.sw-heart-burst i:nth-child(2) { --bx: 19px; --by: -11px; background: #ff5a00; }
+.sw-heart-burst i:nth-child(3) { --bx: 19px; --by: 11px; background: #e11d48; }
+.sw-heart-burst i:nth-child(4) { --bx: 0px; --by: 22px; background: #ff8a00; }
+.sw-heart-burst i:nth-child(5) { --bx: -19px; --by: 11px; background: #e11d48; }
+.sw-heart-burst i:nth-child(6) { --bx: -19px; --by: -11px; background: #ff5a00; }
+
+@keyframes swHeartDroplet {
+  0% {
+    opacity: 0.95;
+    transform: translate(-50%, -50%) scale(0.9);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(calc(-50% + var(--bx)), calc(-50% + var(--by))) scale(0.2);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
