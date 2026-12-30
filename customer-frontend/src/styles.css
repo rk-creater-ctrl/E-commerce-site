@@ -8628,6 +8628,225 @@ body {
   }
 }
 
+/* ---------- SUBTLE STOREFRONT MICRO-ANIMATIONS & MOBILE BADGE POLISH ---------- */
+@media (max-width: 760px) {
+  .sw-prod-media .sw-prod-heart {
+    top: 6px;
+    right: 6px;
+    width: 26px;
+    height: 26px;
+  }
+  .sw-prod-media .sw-top-badge {
+    max-width: calc(100% - 38px);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+@keyframes swBackdropFade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes swModalPop {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes swRouteDash {
+  to {
+    stroke-dashoffset: -28;
+  }
+}
+
+@keyframes swScooterGlide {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-3px);
+  }
+}
+
+@keyframes swStepHalo {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(27, 166, 114, 0.38);
+  }
+  50% {
+    box-shadow: 0 0 0 7px rgba(27, 166, 114, 0);
+  }
+}
+
+@keyframes swTimelinePing {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(255, 82, 0, 0.42);
+  }
+  60% {
+    box-shadow: 0 0 0 6px rgba(255, 82, 0, 0);
+  }
+}
+
+.sw-modal-backdrop,
+.modal-overlay {
+  animation: swBackdropFade 0.2s ease-out both;
+}
+
+.sw-auth-modal-card,
+.sw-profile-modal,
+.sw-location-drawer,
+.auth-modal {
+  animation: swModalPop 0.26s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.sw-icon-close,
+.close-btn {
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), background 0.18s ease, color 0.18s ease;
+}
+
+.sw-icon-close:hover,
+.close-btn:hover {
+  transform: rotate(90deg);
+}
+
+.sw-location-selector .sw-loc-pin-badge {
+  transition: transform 0.26s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.sw-location-selector:hover .sw-loc-pin-badge {
+  transform: scale(1.12) translateY(-1px);
+}
+
+.sw-deal-card .deal-badge {
+  transition: transform 0.28s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.sw-deal-card:hover .deal-badge {
+  transform: rotate(-8deg) scale(1.08);
+}
+
+.sw-mind-item .mind-circle img {
+  transition: transform 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.sw-mind-item:hover .mind-circle img,
+.sw-mind-item.active .mind-circle img {
+  transform: scale(1.08);
+}
+
+.sw-mind-item.active .mind-circle {
+  box-shadow: 0 0 0 3px #ff5a00, 0 10px 22px rgba(255, 90, 0, 0.22);
+}
+
+.sw-star-pill svg {
+  transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.sw-star-pill:hover svg {
+  transform: rotate(16deg) scale(1.2);
+}
+
+.sw-rev-btn,
+.sw-quick-pcs button,
+.sw-card-stepper button,
+.sw-qty-box button,
+.sw-cpn-pills button,
+.sw-ord-chip,
+.sw-mobile-tab,
+.sw-btn-orange,
+.sw-outline-orange {
+  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), background 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.sw-rev-btn:hover {
+  transform: scale(1.08);
+  border-color: #ff5a00;
+  color: #ff5a00;
+}
+
+.sw-add-btn:active,
+.sw-quick-pcs button:active,
+.sw-card-stepper button:active,
+.sw-qty-box button:active,
+.sw-cpn-pills button:active,
+.sw-ord-chip:active,
+.sw-mobile-tab:active,
+.sw-btn-orange:active,
+.sw-outline-orange:active {
+  transform: scale(0.95);
+}
+
+.sw-cpn-pills button:hover,
+.sw-ord-chip:hover {
+  transform: translateY(-1px);
+  border-color: #ff5a00;
+}
+
+.sw-back-link svg {
+  transition: transform 0.2s ease;
+}
+
+.sw-back-link:hover svg {
+  transform: translateX(-3px);
+}
+
+.sw-checkout-addr-card {
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.sw-checkout-addr-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 10px 22px rgba(15, 23, 42, 0.07);
+}
+
+.sw-route-dash-flow {
+  animation: swRouteDash 1.15s linear infinite;
+}
+
+.route-rider-marker.is-riding .rider-scooter {
+  animation: swScooterGlide 1.6s ease-in-out infinite;
+}
+
+.sw-step-item.current .sw-step-dot {
+  animation: swStepHalo 2.1s ease-in-out infinite;
+}
+
+.sw-tl-row:first-child .tl-pip {
+  animation: swTimelinePing 2.2s ease-in-out infinite;
+}
+
+.sw-otp-digits span {
+  transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.2s ease;
+}
+
+.sw-otp-digits span:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 14px rgba(27, 166, 114, 0.18);
+}
+
+.sw-footer-links a,
+.sw-footer-about-btn {
+  transition: transform 0.18s ease, background 0.18s ease, border-color 0.18s ease;
+}
+
+.sw-footer-links a:hover,
+.sw-footer-about-btn:hover {
+  transform: translateY(-1px);
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

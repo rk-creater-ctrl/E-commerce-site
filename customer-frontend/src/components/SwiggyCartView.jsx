@@ -124,6 +124,7 @@ export default function SwiggyCartView({
       .then((q) => {
         if (!active) return;
         setDeliveryZoneError('');
+        setError((prev) => (prev && prev === deliveryZoneError ? '' : prev));
         setDeliveryQuote(q);
       })
       .catch((err) => {
@@ -149,14 +150,13 @@ export default function SwiggyCartView({
       storeInfo?.showCouponsOnWebsite !== false &&
       preselectedCouponCode &&
       subtotal > 0 &&
-      !appliedCoupon &&
       autoAppliedCodeRef.current !== preselectedCouponCode
     ) {
       autoAppliedCodeRef.current = preselectedCouponCode;
       handleApplyCoupon(preselectedCouponCode);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [preselectedCouponCode, subtotal, appliedCoupon, storeInfo?.showCouponsOnWebsite]);
+  }, [preselectedCouponCode, subtotal, storeInfo?.showCouponsOnWebsite]);
 
   const discountAmount = useMemo(() => {
     if (!appliedCoupon) return 0;
@@ -403,7 +403,10 @@ export default function SwiggyCartView({
                       <button
                         type="button"
                         className={`deliver-here-btn ${isSel ? 'active' : ''}`}
-                        onClick={() => onSelectAddress(addr)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onSelectAddress(addr);
+                        }}
                       >
                         {isSel ? 'DELIVERING HERE ✓' : 'DELIVER HERE'}
                       </button>

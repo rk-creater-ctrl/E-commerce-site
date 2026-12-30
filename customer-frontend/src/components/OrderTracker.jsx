@@ -505,6 +505,7 @@ export default function OrderTracker({
                 strokeWidth="4.5"
                 strokeDasharray="8 6"
                 fill="none"
+                className={!isCompleted && !isCancelled ? 'sw-route-dash-flow' : ''}
               />
             </svg>
 
@@ -515,7 +516,7 @@ export default function OrderTracker({
 
             {/* Live Moving Delivery Partner Scooter */}
             <div
-              className="route-rider-marker"
+              className={`route-rider-marker ${tracked.status === 'Out for Delivery' ? 'is-riding' : ''}`}
               style={{
                 left: `${riderPct}%`,
                 top: stepIndex === 2 ? '54%' : stepIndex === 3 ? '58%' : '48%'
@@ -550,6 +551,7 @@ export default function OrderTracker({
           <div className="sw-status-stepper">
             {STEPS.map((st, idx) => {
               const active = idx <= stepIndex;
+              const isCurrent = idx === stepIndex && tracked.status !== 'Delivered';
               const Icon =
                 idx === 0
                   ? Clock
@@ -561,7 +563,7 @@ export default function OrderTracker({
                   ? Truck
                   : PackageCheck;
               return (
-                <div className={`sw-step-item ${active ? 'done' : ''}`} key={st}>
+                <div className={`sw-step-item ${active ? 'done' : ''} ${isCurrent ? 'current' : ''}`} key={st}>
                   <div className="sw-step-dot"><Icon size={17} /></div>
                   <span>{st === 'Pending' ? 'Order Placed' : st}</span>
                 </div>

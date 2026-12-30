@@ -3129,11 +3129,61 @@ body {
   }
 }
 
+@keyframes adminCardRise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes adminModalPop {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.kpi-card,
+.live-order-card {
+  animation: adminCardRise 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.modal-card {
+  animation: adminModalPop 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.act-btn,
+.filter-pill,
+.icon-btn,
+.btn-orange-primary,
+.btn-outline {
+  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), background 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.act-btn:active,
+.filter-pill:active,
+.icon-btn:active,
+.btn-orange-primary:active,
+.btn-outline:active {
+  transform: scale(0.96);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .search-pill,
   .admin-sidebar-glider,
   .admin-toggle-squash,
-  .admin-progress-sweep {
+  .admin-progress-sweep,
+  .kpi-card,
+  .live-order-card,
+  .modal-card {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
   }
