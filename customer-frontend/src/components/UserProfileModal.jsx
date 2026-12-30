@@ -11,7 +11,8 @@ import {
   ArrowRight,
   Cloud,
   Download,
-  RotateCcw
+  RotateCcw,
+  XCircle
 } from 'lucide-react';
 import { apiRequest, setCustomerSession } from '../api';
 import { ProgressActionButton } from './MotionPrimitives';
@@ -25,6 +26,7 @@ export default function UserProfileModal({
   onLoadArchivedOrders,
   onDownloadArchiveTxt,
   onReorder,
+  onCancelOrder,
   onClose,
   onProfileUpdated,
   onOrdersLoaded,
@@ -43,6 +45,32 @@ export default function UserProfileModal({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [savedMsg, setSavedMsg] = useState('');
+  const [confirmCancelKey, setConfirmCancelKey] = useState('');
+  const [cancellingKey, setCancellingKey] = useState('');
+  const [cancelOrderError, setCancelOrderError] = useState('');
+
+  const handleProfileOrderCancel = async (order, rowKey) => {
+    if (!onCancelOrder || cancellingKey) return;
+    setCancellingKey(rowKey);
+    setCancelOrderError('');
+    try {
+      const updated = await onCancelOrder(order, 'Cancelled from Account Order History');
+      if (updated) {
+        setOrdersList((prev) =>
+          prev.map((o) =>
+            String(o._id) === String(updated._id) || o.orderNumber === updated.orderNumber
+              ? updated
+              : o
+          )
+        );
+      }
+      setConfirmCancelKey('');
+    } catch (err) {
+      setCancelOrderError(err.message || 'Could not cancel order.');
+    } finally {
+      setCancellingKey('');
+    }
+  };
 
   useEffect(() => {
     setOrdersList(myOrders);
@@ -304,6 +332,7 @@ export default function UserProfileModal({
             </div>
           )}
 
+          {cancelOrderError && <div className="sw-error-alert">{cancelOrderError}</div>}
           {ordersError && <div className="sw-error-alert">{ordersError}</div>}
           {loadingOrders && mergedOrders.length === 0 ? (
             <p className="sw-profile-empty">Loading your order history…</p>
@@ -312,12 +341,18 @@ export default function UserProfileModal({
           ) : (
             <div className="sw-profile-orders-list">
               {mergedOrders.map((order) => {
+                const rowKey = String(order._id || order.orderNumber);
                 const isAcceptedOrActive = ['Accepted', 'Preparing', 'Out for Delivery'].includes(order.status);
+                const canCancelRow =
+                  ['Pending', 'Accepted'].includes(order.status) &&
+                  !order.isArchived &&
+                  Boolean(onCancelOrder);
+                const isConfirmingCancel = confirmCancelKey === rowKey;
                 const itemsPreview = (order.items || [])
                   .map((it) => `${it.quantity}× ${it.name}`)
                   .join(', ');
                 return (
-                  <div className="sw-profile-order-row" key={order._id || order.orderNumber}>
+                  <div className="sw-profile-order-row" key={rowKey}>
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <div className="sw-profile-order-top">
                         <strong>#{order.orderNumber}</strong>
@@ -357,7 +392,7 @@ export default function UserProfileModal({
                         </div>
                       )}
                     </div>
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 6, flexShrink: 0 }}>
+                    <div className="sw-profile-order-actions" style={{ display: 'flex', flexDirection: 'column', gap: 6, flexShrink: 0 }}>
                       <button
                         type="button"
                         className="sw-outline-orange sm"
@@ -369,6 +404,38 @@ export default function UserProfileModal({
                         {['Delivered', 'Cancelled'].includes(order.status) ? 'Receipt' : 'Track'}{' '}
                         <ArrowRight size={13} />
                       </button>
+                      {canCancelRow && !isConfirmingCancel && (
+                        <button
+                          type="button"
+                          className="sw-profile-cancel-btn"
+                          onClick={() => {
+                            setCancelOrderError('');
+                            setConfirmCancelKey(rowKey);
+                          }}
+                        >
+                          <XCircle size={12} /> Cancel Order
+                        </button>
+                      )}
+                      {canCancelRow && isConfirmingCancel && (
+                        <div className="sw-profile-cancel-confirm">
+                          <button
+                            type="button"
+                            className="sw-profile-cancel-yes"
+                            disabled={cancellingKey === rowKey}
+                            onClick={() => handleProfileOrderCancel(order, rowKey)}
+                          >
+                            {cancellingKey === rowKey ? '...' : 'Confirm'}
+                          </button>
+                          <button
+                            type="button"
+                            className="sw-profile-cancel-no"
+                            disabled={cancellingKey === rowKey}
+                            onClick={() => setConfirmCancelKey('')}
+                          >
+                            Keep
+                          </button>
+                        </div>
+                      )}
                       {onReorder && (
                         <button
                           type="button"

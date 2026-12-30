@@ -7,6 +7,8 @@ const { createRateLimiter } = require('../middleware/rateLimit');
 
 const createOrderLimiter = createRateLimiter({ name: 'orders:create', max: 10, windowMs: 60000 });
 const trackOrderLimiter = createRateLimiter({ name: 'orders:track', max: 30, windowMs: 60000 });
+const cancelOrderLimiter = createRateLimiter({ name: 'orders:cancel', max: 10, windowMs: 60000 });
+const CANCELLABLE_CUSTOMER_STATUSES = ['Pending', 'Accepted'];
 const {
   prepareOrder,
   claimVerifiedCheckout,
@@ -353,6 +355,67 @@ router.patch('/:id/status', requireAdmin, async (req, res) => {
     res.json({ order: sanitizeOrder(updated, true, false) });
   } catch (err) {
     res.status(400).json({ error: err.message });
+  }
+});
+
+router.post('/:id/cancel', cancelOrderLimiter, optionalAuth, async (req, res) => {
+  try {
+    const existing = await store.getOrderByIdOrNumber(req.params.id);
+    if (!existing) {
+      return res.status(404).json({ error: 'Order not found.' });
+    }
+
+    const allowed = canAccessOrderDetails(existing, req.user, req.get('X-Order-Tracking-Token'));
+    if (!allowed) {
+      return res.status(403).json({
+        error: 'Please sign in with the account that placed this order to cancel it.'
+      });
+    }
+
+    if (existing.status === 'Cancelled') {
+      return res.status(409).json({ error: 'This order is already cancelled.' });
+    }
+
+    if (!CANCELLABLE_CUSTOMER_STATUSES.includes(existing.status)) {
+      return res.status(409).json({
+        error: `Orders in "${existing.status}" stage cannot be cancelled online because preparation or dispatch has already begun. Please call +91 9755310549 / +91 9630093056 for urgent assistance.`
+      });
+    }
+
+    const rawReason = typeof req.body?.reason === 'string' ? req.body.reason : '';
+    const cleanedReason = rawReason.replace(/[\r\n]+/g, ' ').trim().slice(0, 240);
+    const isOnlinePaid =
+      existing.paymentMethod !== 'Cash on Delivery' && existing.paymentStatus === 'Paid';
+
+    const noteParts = [
+      `Order cancelled by customer${cleanedReason ? `: ${cleanedReason}` : ''}`
+    ];
+    if (isOnlinePaid) {
+      noteParts.push('Online payment refund initiated (credited within 5–7 business days)');
+    }
+
+    const updated = await store.updateOrderStatus(
+      existing._id || existing.orderNumber,
+      'Cancelled',
+      noteParts.join(' • ')
+    );
+    if (!updated) {
+      return res.status(404).json({ error: 'Order not found.' });
+    }
+
+    const broadcast = req.app.get('broadcast');
+    broadcast('orders:updated', { order: updated });
+    broadcast('order:cancelled', { orderNumber: updated.orderNumber, order: updated });
+    broadcast('analytics:updated', { reason: 'order_cancelled_by_customer' });
+
+    return res.json({
+      order: sanitizeOrder(updated, true, false),
+      message: isOnlinePaid
+        ? `Order #${updated.orderNumber} cancelled. Refund will be initiated within 24 hours.`
+        : `Order #${updated.orderNumber} has been cancelled.`
+    });
+  } catch (err) {
+    res.status(err.status || 400).json({ error: err.message });
   }
 });
 

@@ -58,6 +58,7 @@ export default function OrderTracker({
   onLoadArchivedOrders,
   onDownloadArchiveTxt,
   onReorder,
+  onCancelOrder,
   onSelectOrder,
   onRequireAuth,
   onBackToMenu
@@ -65,6 +66,16 @@ export default function OrderTracker({
   const [lookupInput, setLookupInput] = useState(activeOrder?.orderNumber || myOrders?.[0]?.orderNumber || '');
   const [tracked, setTracked] = useState(activeOrder || myOrders?.[0] || null);
   const [error, setError] = useState('');
+  const [cancelOpen, setCancelOpen] = useState(false);
+  const [cancelReason, setCancelReason] = useState('');
+  const [cancelling, setCancelling] = useState(false);
+  const [cancelError, setCancelError] = useState('');
+
+  useEffect(() => {
+    setCancelOpen(false);
+    setCancelReason('');
+    setCancelError('');
+  }, [tracked?.orderNumber, tracked?.status]);
 
   useEffect(() => {
     if (activeOrder) {
@@ -176,6 +187,28 @@ export default function OrderTracker({
 
   const isCompleted = tracked?.status === 'Delivered';
   const isCancelled = tracked?.status === 'Cancelled';
+  const canCancelOrder = Boolean(
+    tracked && ['Pending', 'Accepted'].includes(tracked.status) && !tracked.isArchived
+  );
+
+  const handleConfirmCancel = async () => {
+    if (!tracked || !onCancelOrder || cancelling) return;
+    setCancelling(true);
+    setCancelError('');
+    try {
+      const updated = await onCancelOrder(tracked, cancelReason.trim());
+      if (updated) {
+        setTracked(updated);
+        onSelectOrder?.(updated);
+      }
+      setCancelOpen(false);
+      setCancelReason('');
+    } catch (err) {
+      setCancelError(err.message || 'Could not cancel order.');
+    } finally {
+      setCancelling(false);
+    }
+  };
   const stepIndex = tracked ? Math.max(0, STEPS.indexOf(tracked.status)) : 0;
   // Rider position along route (12% -> 90%)
   const riderPct = [14, 30, 48, 76, 90][stepIndex] || 14;
@@ -600,6 +633,96 @@ export default function OrderTracker({
                   </div>
                 ))}
               </div>
+
+              {canCancelOrder && onCancelOrder ? (
+                <div className="sw-cancel-order-box">
+                  {!cancelOpen ? (
+                    <div className="sw-cancel-trigger-row">
+                      <div>
+                        <strong>Need to cancel this order?</strong>
+                        <span>
+                          Available before preparation starts
+                          {tracked.paymentMethod !== 'Cash on Delivery' && tracked.paymentStatus === 'Paid'
+                            ? ' • Instant refund initiation'
+                            : ''}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        className="sw-cancel-trigger-btn"
+                        onClick={() => {
+                          setCancelError('');
+                          setCancelOpen(true);
+                        }}
+                      >
+                        <XCircle size={15} /> Cancel Order
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="sw-cancel-confirm-panel">
+                      <div className="sw-cancel-panel-head">
+                        <strong>Cancel Order #{tracked.orderNumber}?</strong>
+                        <span>Select or enter a short reason below</span>
+                      </div>
+                      <div className="sw-cancel-reason-chips">
+                        {[
+                          'Ordered by mistake',
+                          'Wrong delivery address',
+                          'Want to change items',
+                          'Delivery taking too long'
+                        ].map((preset) => (
+                          <button
+                            type="button"
+                            key={preset}
+                            className={`sw-cancel-reason-chip ${cancelReason === preset ? 'active' : ''}`}
+                            onClick={() => setCancelReason(preset)}
+                          >
+                            {preset}
+                          </button>
+                        ))}
+                      </div>
+                      <input
+                        type="text"
+                        className="sw-cancel-reason-input"
+                        placeholder="Optional cancellation reason..."
+                        maxLength={200}
+                        value={cancelReason}
+                        onChange={(e) => setCancelReason(e.target.value)}
+                      />
+                      {cancelError && <div className="sw-cancel-error">{cancelError}</div>}
+                      <div className="sw-cancel-confirm-actions">
+                        <button
+                          type="button"
+                          className="sw-cancel-keep-btn"
+                          disabled={cancelling}
+                          onClick={() => {
+                            setCancelOpen(false);
+                            setCancelError('');
+                          }}
+                        >
+                          Keep Order
+                        </button>
+                        <button
+                          type="button"
+                          className="sw-cancel-submit-btn"
+                          disabled={cancelling}
+                          onClick={handleConfirmCancel}
+                        >
+                          {cancelling ? 'Cancelling...' : 'Confirm Cancel'}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                ['Preparing', 'Out for Delivery'].includes(tracked.status) && (
+                  <div className="sw-cancel-locked-note">
+                    Order is already <strong>{tracked.status.toLowerCase()}</strong>, so online cancellation is closed. For urgent concerns, call{' '}
+                    <a href="tel:+919755310549">+91 9755310549</a> or{' '}
+                    <a href="tel:+919630093056">+91 9630093056</a>.
+                  </div>
+                )
+              )}
             </div>
           </div>
         </div>

@@ -646,6 +646,43 @@ export default function App() {
     [products, notify]
   );
 
+  const handleCancelOrder = useCallback(
+    async (order, reason = '') => {
+      const targetId = order?.orderNumber || order?._id;
+      if (!targetId) throw new Error('Order identifier is missing.');
+      const trackingToken = order?.customerTrackingToken || '';
+      const res = await apiRequest(`/api/orders/${encodeURIComponent(targetId)}/cancel`, {
+        method: 'POST',
+        headers: trackingToken ? { 'X-Order-Tracking-Token': trackingToken } : {},
+        body: JSON.stringify({ reason })
+      });
+      const updated = trackingToken && res?.order
+        ? { ...res.order, customerTrackingToken: trackingToken }
+        : res?.order;
+      if (updated) {
+        setMyOrders((prev) =>
+          prev.map((o) =>
+            String(o._id) === String(updated._id) || o.orderNumber === updated.orderNumber
+              ? { ...updated, customerTrackingToken: o.customerTrackingToken || updated.customerTrackingToken }
+              : o
+          )
+        );
+        setActiveTrackedOrder((curr) =>
+          curr && (String(curr._id) === String(updated._id) || curr.orderNumber === updated.orderNumber)
+            ? { ...updated, customerTrackingToken: curr.customerTrackingToken || updated.customerTrackingToken }
+            : curr
+        );
+        setOrderConfirmation((curr) =>
+          curr && curr.orderNumber === updated.orderNumber ? null : curr
+        );
+      }
+      fetchStoreData();
+      notify(res?.message || `Order #${updated?.orderNumber || targetId} cancelled`);
+      return updated;
+    },
+    [fetchStoreData, notify]
+  );
+
   const handleUpdateQty = (productId, variant, newQty) => {
     const qty = Number.parseInt(newQty, 10) || 0;
     if (qty <= 0) {
@@ -1215,6 +1252,7 @@ export default function App() {
             onLoadArchivedOrders={handleLoadArchivedOrders}
             onDownloadArchiveTxt={handleDownloadArchiveTxt}
             onReorder={handleReorderOrder}
+            onCancelOrder={handleCancelOrder}
             onSelectOrder={(o) => setActiveTrackedOrder(o)}
             onRequireAuth={() => setAuthModalOpen(true)}
             onBackToMenu={() => setView('menu')}
@@ -1762,6 +1800,7 @@ export default function App() {
           onLoadArchivedOrders={handleLoadArchivedOrders}
           onDownloadArchiveTxt={handleDownloadArchiveTxt}
           onReorder={handleReorderOrder}
+          onCancelOrder={handleCancelOrder}
           onClose={() => setProfileModalOpen(false)}
           onOrdersLoaded={(freshOrders, freshArchiveSummary) => {
             setMyOrders(freshOrders);

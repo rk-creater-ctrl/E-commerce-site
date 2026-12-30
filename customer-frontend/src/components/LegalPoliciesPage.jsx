@@ -114,7 +114,7 @@ export default function LegalPoliciesPage({
             <p className="sw-legal-meta">Fresh Food &amp; Online Payment Protection • {shopName}</p>
             <h3>1. Order Cancellation Window</h3>
             <p>
-              Orders may be cancelled through our in-site <strong>Support Chat</strong> or by calling <strong>{phones}</strong> while the order is still in <strong>Pending</strong> or early <strong>Accepted</strong> status (before preparation or dispatch begins). Once food is prepared or out for delivery, cancellations cannot be accepted as sweets, snacks, and cakes are perishable fresh items.
+              Orders may be cancelled directly from <strong>Track Order</strong>, <strong>My Account → Order History</strong>, our in-site <strong>Support Chat</strong>, or by calling <strong>{phones}</strong> while the order is still in <strong>Pending</strong> or early <strong>Accepted</strong> status (before preparation or dispatch begins). Once food is prepared or out for delivery, cancellations cannot be accepted as sweets, snacks, and cakes are perishable fresh items.
             </p>
             <h3>2. Damaged, Incorrect, or Quality Concerns</h3>
             <p>

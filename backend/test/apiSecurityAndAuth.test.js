@@ -125,7 +125,12 @@ async function request(baseUrl, method, urlPath, body = null, headers = {}) {
     assert.strictEqual(adminLogin.data.user.role, 'admin');
     assert.ok(adminLogin.data.token);
 
-    const deliveryCfgRes = await request(baseUrl, 'GET', '/api/delivery');
+    const anonDeliveryCfgRes = await request(baseUrl, 'GET', '/api/delivery');
+    assert.strictEqual(anonDeliveryCfgRes.status, 401);
+
+    const deliveryCfgRes = await request(baseUrl, 'GET', '/api/delivery', null, {
+      Authorization: `Bearer ${adminLogin.data.token}`
+    });
     assert.strictEqual(deliveryCfgRes.status, 200);
     assert.strictEqual(deliveryCfgRes.data.config.adminPasswordHash, undefined);
     assert.strictEqual(deliveryCfgRes.data.config.adminPasswordSalt, undefined);
@@ -150,7 +155,10 @@ async function request(baseUrl, method, urlPath, body = null, headers = {}) {
     assert.strictEqual(newPwdLogin.status, 200);
     assert.strictEqual(newPwdLogin.data.user.role, 'admin');
 
-    const deliveryAfterPwd = await request(baseUrl, 'GET', '/api/delivery');
+    const deliveryAfterPwd = await request(baseUrl, 'GET', '/api/delivery', null, {
+      Authorization: `Bearer ${newPwdLogin.data.token}`
+    });
+    assert.strictEqual(deliveryAfterPwd.status, 200);
     assert.strictEqual(deliveryAfterPwd.data.config.adminPasswordHash, undefined);
 
     // 3. POST /api/auth/config must require admin
@@ -340,6 +348,61 @@ async function request(baseUrl, method, urlPath, body = null, headers = {}) {
       Authorization: `Bearer ${phoneLogin.data.token}`
     });
     assert.strictEqual(ownerTrack.status, 200);
+
+    // 7. Customer order cancellation rules & authorization
+    const staleOrderId = staleIdOrder.data.order._id;
+    const staleOrderNum = staleIdOrder.data.order.orderNumber;
+
+    // Anonymous or wrong user cannot cancel someone else's order
+    const anonCancel = await request(baseUrl, 'POST', `/api/orders/${staleOrderNum}/cancel`, {
+      reason: 'Not mine'
+    });
+    assert.strictEqual(anonCancel.status, 403);
+
+    const otherCancel = await request(
+      baseUrl,
+      'POST',
+      `/api/orders/${staleOrderId}/cancel`,
+      { reason: 'Trying another account' },
+      { Authorization: `Bearer ${phoneLogin.data.token}` }
+    );
+    assert.strictEqual(otherCancel.status, 403);
+
+    // Delivered order cannot be cancelled by customer
+    const deliveredCancel = await request(
+      baseUrl,
+      'POST',
+      `/api/orders/${orderId}/cancel`,
+      { reason: 'Too late' },
+      { Authorization: `Bearer ${phoneLogin.data.token}` }
+    );
+    assert.strictEqual(deliveredCancel.status, 409);
+
+    // Owner CAN cancel Pending/Accepted order with reason
+    const ownerCancel = await request(
+      baseUrl,
+      'POST',
+      `/api/orders/${staleOrderId}/cancel`,
+      { reason: 'Ordered wrong box size' },
+      { Authorization: `Bearer ${cust2.data.token}` }
+    );
+    assert.strictEqual(ownerCancel.status, 200);
+    assert.strictEqual(ownerCancel.data.order.status, 'Cancelled');
+    assert.ok(
+      ownerCancel.data.order.statusHistory.some(
+        (h) => h.status === 'Cancelled' && String(h.note || '').includes('Ordered wrong box size')
+      )
+    );
+
+    // Cancelling an already-cancelled order returns 409
+    const duplicateCancel = await request(
+      baseUrl,
+      'POST',
+      `/api/orders/${staleOrderNum}/cancel`,
+      { reason: 'Again' },
+      { Authorization: `Bearer ${cust2.data.token}` }
+    );
+    assert.strictEqual(duplicateCancel.status, 409);
 
     console.log('all api security and auth tests passed');
   } finally {

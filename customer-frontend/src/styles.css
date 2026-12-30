@@ -8359,6 +8359,249 @@ body {
   }
 }
 
+/* ---------- CUSTOMER ORDER CANCELLATION UI ---------- */
+.sw-cancel-order-box {
+  margin-top: 18px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  border: 1px solid #fecaca;
+  background: linear-gradient(135deg, #fff5f5 0%, #ffffff 100%);
+}
+
+.sw-cancel-trigger-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.sw-cancel-trigger-row strong {
+  display: block;
+  font-size: 13.5px;
+  font-weight: 800;
+  color: #7f1d1d;
+}
+
+.sw-cancel-trigger-row span {
+  display: block;
+  font-size: 12px;
+  color: #991b1b;
+  margin-top: 2px;
+}
+
+.sw-cancel-trigger-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border-radius: 10px;
+  border: 1.5px solid #dc2626;
+  background: #ffffff;
+  color: #dc2626;
+  font-size: 12.5px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: background 0.16s ease, color 0.16s ease, transform 0.16s ease;
+}
+
+.sw-cancel-trigger-btn:hover {
+  background: #dc2626;
+  color: #ffffff;
+  transform: translateY(-1px);
+}
+
+.sw-cancel-confirm-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sw-cancel-panel-head strong {
+  display: block;
+  font-size: 14px;
+  font-weight: 800;
+  color: #7f1d1d;
+}
+
+.sw-cancel-panel-head span {
+  display: block;
+  font-size: 12px;
+  color: #6b7280;
+  margin-top: 2px;
+}
+
+.sw-cancel-reason-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.sw-cancel-reason-chip {
+  border: 1px solid #fca5a5;
+  background: #ffffff;
+  color: #991b1b;
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 5px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.sw-cancel-reason-chip.active,
+.sw-cancel-reason-chip:hover {
+  background: #fee2e2;
+  border-color: #dc2626;
+}
+
+.sw-cancel-reason-input {
+  width: 100%;
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1px solid #fca5a5;
+  background: #ffffff;
+  font-size: 13px;
+  color: var(--sw-ink);
+  outline: none;
+}
+
+.sw-cancel-reason-input:focus {
+  border-color: #dc2626;
+  box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.12);
+}
+
+.sw-cancel-error {
+  font-size: 12px;
+  font-weight: 700;
+  color: #b91c1c;
+  background: #fee2e2;
+  padding: 7px 10px;
+  border-radius: 8px;
+}
+
+.sw-cancel-confirm-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.sw-cancel-keep-btn {
+  padding: 8px 14px;
+  border-radius: 10px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #334155;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.sw-cancel-submit-btn {
+  padding: 8px 16px;
+  border-radius: 10px;
+  border: 0;
+  background: #dc2626;
+  color: #ffffff;
+  font-size: 12.5px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.sw-cancel-submit-btn:disabled,
+.sw-cancel-keep-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.sw-cancel-locked-note {
+  margin-top: 16px;
+  padding: 11px 14px;
+  border-radius: 12px;
+  background: #fff7ed;
+  border: 1px solid #fed7aa;
+  font-size: 12px;
+  line-height: 1.45;
+  color: #9a3412;
+}
+
+.sw-cancel-locked-note a {
+  color: #c2410c;
+  font-weight: 800;
+  text-decoration: underline;
+}
+
+.sw-profile-cancel-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  border: 1px solid #fca5a5;
+  background: #fff5f5;
+  color: #dc2626;
+  font-size: 11.5px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.sw-profile-cancel-btn:hover {
+  background: #dc2626;
+  color: #ffffff;
+}
+
+.sw-profile-cancel-confirm {
+  display: flex;
+  gap: 5px;
+}
+
+.sw-profile-cancel-yes {
+  flex: 1;
+  padding: 5px 8px;
+  border-radius: 7px;
+  border: 0;
+  background: #dc2626;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.sw-profile-cancel-no {
+  flex: 1;
+  padding: 5px 8px;
+  border-radius: 7px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #334155;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+@media (max-width: 640px) {
+  .sw-cancel-trigger-btn {
+    width: 100%;
+    justify-content: center;
+  }
+  .sw-cancel-confirm-actions {
+    flex-direction: column-reverse;
+  }
+  .sw-cancel-keep-btn,
+  .sw-cancel-submit-btn {
+    width: 100%;
+  }
+  .sw-profile-order-actions {
+    width: 100%;
+  }
+  .sw-profile-cancel-btn {
+    width: 100%;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
