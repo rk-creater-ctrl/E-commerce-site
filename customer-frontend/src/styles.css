@@ -836,11 +836,11 @@ body {
 }
 
 .sw-featured-visual.secondary {
-  transform: translateY(16px);
+  margin-top: 16px;
 }
 
 .sw-featured-visual.secondary:hover {
-  transform: translateY(12px);
+  box-shadow: 0 24px 44px rgba(82, 26, 0, 0.28);
 }
 
 .sw-featured-visual img {
@@ -3878,7 +3878,8 @@ body {
   }
 
   .sw-featured-visual.secondary {
-    transform: translateY(8px);
+    margin-top: 8px;
+    transform: none;
   }
 
   .sw-visual-cap {
@@ -6218,8 +6219,19 @@ body {
   animation: swPopIn 0.26s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+@keyframes swCartBarPopIn {
+  from {
+    opacity: 0;
+    transform: translate3d(-50%, 12px, 0) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(-50%, 0, 0) scale(1);
+  }
+}
+
 .sw-bottom-cart-bar {
-  animation: swPopIn 0.3s cubic-bezier(0.22, 1, 0.36, 1) both, swSoftPulse 2.8s ease-in-out infinite 0.5s;
+  animation: swCartBarPopIn 0.3s cubic-bezier(0.22, 1, 0.36, 1) both, swSoftPulse 2.8s ease-in-out infinite 0.5s;
 }
 
 /* ================= EDITORIAL ABOUT US PAGE (MATCHING HTML DESIGN) ================= */
@@ -8176,8 +8188,22 @@ body {
 .sw-velocity-card {
   position: relative;
   transform-style: preserve-3d;
-  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.28s ease;
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.28s ease;
   will-change: transform;
+}
+
+.sw-prod-card.sw-velocity-card:hover,
+.sw-featured-visual.sw-velocity-card:hover,
+.sw-featured-visual.secondary.sw-velocity-card:hover {
+  transform: none;
+}
+
+.sw-ab-hero-photo.one.sw-velocity-card:hover {
+  transform: rotate(-6deg);
+}
+
+.sw-ab-hero-photo.two.sw-velocity-card:hover {
+  transform: rotate(5deg);
 }
 
 .sw-tilt-glare {

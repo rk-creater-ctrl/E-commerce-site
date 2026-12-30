@@ -70,6 +70,12 @@ const MIND_CATEGORIES = [
 ];
 const TRACKING_ACCESS_KEY = 'shree_active_order_tracking';
 
+function hasOrderDetails(order) {
+  return Boolean(
+    order && (Array.isArray(order.items) || order.createdAt || order.subtotal !== undefined)
+  );
+}
+
 const ROUTE_PATH_MAP = {
   '/': { view: 'menu' },
   '/about': { view: 'about' },
@@ -208,6 +214,7 @@ export default function App() {
   const [navScrolled, setNavScrolled] = useState(false);
   const menuRef = useRef(null);
   const appRef = useRef(null);
+  const toastTimerRef = useRef(null);
 
   useEffect(() => {
     const onPopState = () => {
@@ -290,7 +297,8 @@ export default function App() {
 
   const notify = useCallback((msg) => {
     setToast(msg);
-    setTimeout(() => setToast(''), 3500);
+    clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => setToast(''), 3500);
   }, []);
 
   const handleCustomerLogout = useCallback(() => {
@@ -377,6 +385,9 @@ export default function App() {
     };
   }, [user?.id, user?._id, handleCustomerLogout, notify]);
 
+  const hasSignedInUser = Boolean(user);
+  const userKey = user ? `${user._id || user.id || ''}:${user.email || ''}:${user.phone || ''}` : '';
+
   const fetchStoreData = useCallback(async (cacheVersion = null) => {
     const vParam = cacheVersion ? `?v=${encodeURIComponent(cacheVersion)}` : '';
     const vJoin = cacheVersion ? `&v=${encodeURIComponent(cacheVersion)}` : '';
@@ -385,7 +396,7 @@ export default function App() {
         apiRequest(`/api/products${vParam}`, { skipAuth: true }),
         apiRequest(`/api/coupons?active=true${vJoin}`, { skipAuth: true }),
         apiRequest(`/api/delivery/public${vParam}`, { skipAuth: true }),
-        user
+        hasSignedInUser
           ? apiRequest('/api/orders').catch((err) => {
               if (err?.status === 401) handleCustomerLogout();
               return { orders: [] };
@@ -455,7 +466,7 @@ export default function App() {
     } finally {
       setMenuLoading(false);
     }
-  }, [user, handleCustomerLogout]);
+  }, [hasSignedInUser, userKey, handleCustomerLogout]);
 
   useEffect(() => {
     fetchStoreData();
@@ -725,6 +736,39 @@ export default function App() {
     });
 
   const isSweetsCategory = ['Sweets', 'Gift Hampers'].includes(selectedCategory);
+  const matchedTrackedFromList = activeTrackedOrder
+    ? myOrders.find(
+        (o) =>
+          (activeTrackedOrder._id && String(o._id) === String(activeTrackedOrder._id)) ||
+          (activeTrackedOrder.orderNumber && o.orderNumber === activeTrackedOrder.orderNumber)
+      )
+    : null;
+  const resolvedActiveOrder = matchedTrackedFromList
+    ? activeTrackedOrder?.customerTrackingToken
+      ? { ...matchedTrackedFromList, customerTrackingToken: activeTrackedOrder.customerTrackingToken }
+      : matchedTrackedFromList
+    : hasOrderDetails(activeTrackedOrder)
+    ? activeTrackedOrder
+    : myOrders[0] || activeTrackedOrder || null;
+
+  const handleTrackSelectOrder = useCallback((nextOrder) => {
+    if (!nextOrder) return;
+    setActiveTrackedOrder((curr) => {
+      if (
+        curr &&
+        curr.orderNumber === nextOrder.orderNumber &&
+        hasOrderDetails(curr) === hasOrderDetails(nextOrder) &&
+        curr.status === nextOrder.status &&
+        curr.deliveryOtp === nextOrder.deliveryOtp &&
+        curr.deliveryAgentPhone === nextOrder.deliveryAgentPhone &&
+        curr.deliveryOtpVerified === nextOrder.deliveryOtpVerified &&
+        (curr.statusHistory?.length || 0) === (nextOrder.statusHistory?.length || 0)
+      ) {
+        return curr;
+      }
+      return nextOrder;
+    });
+  }, []);
   const cartCount = cart.reduce((s, i) => s + i.quantity, 0);
   const cartTotal = cart.reduce((s, i) => s + i.unitPrice * i.quantity, 0);
   const navGliderStyle = useGlidingIndicator(navTrackRef, '.sw-head-btn.active', [view, helpChatOpen]);
@@ -1244,7 +1288,7 @@ export default function App() {
         <main className="sw-container">
           <OrderTracker
             user={user}
-            activeOrder={activeTrackedOrder || myOrders[0] || null}
+            activeOrder={resolvedActiveOrder}
             myOrders={myOrders}
             archiveSummary={archiveSummary}
             archivedOrders={archivedOrders}
@@ -1253,7 +1297,7 @@ export default function App() {
             onDownloadArchiveTxt={handleDownloadArchiveTxt}
             onReorder={handleReorderOrder}
             onCancelOrder={handleCancelOrder}
-            onSelectOrder={(o) => setActiveTrackedOrder(o)}
+            onSelectOrder={handleTrackSelectOrder}
             onRequireAuth={() => setAuthModalOpen(true)}
             onBackToMenu={() => setView('menu')}
           />
@@ -1658,9 +1702,8 @@ export default function App() {
 
       {/* SWIGGY ICONIC BOTTOM STICKY VIEW CART BAR */}
       {view === 'menu' && cartCount > 0 && (
-        <MagneticButton
-          strength={0.18}
-          maxOffset={6}
+        <button
+          type="button"
           className="sw-bottom-cart-bar"
           aria-label={`View cart, ${cartCount} ${cartCount === 1 ? 'item' : 'items'}, total ₹${cartTotal}`}
           onClick={() => setView('cart')}
@@ -1673,7 +1716,7 @@ export default function App() {
             <span>VIEW CART</span>
             <img className="sw-cart-icon" src="/cart-icon.png" alt="" />
           </span>
-        </MagneticButton>
+        </button>
       )}
 
       <nav className="sw-mobile-bottom-nav" aria-label="Store navigation">

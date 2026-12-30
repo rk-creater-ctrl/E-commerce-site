@@ -48,6 +48,25 @@ function getStatusTimestamp(order, targetStatus) {
   return order?.updatedAt || order?.createdAt;
 }
 
+function hasOrderDetails(order) {
+  return Boolean(
+    order && (Array.isArray(order.items) || order.createdAt || order.subtotal !== undefined)
+  );
+}
+
+function ordersDiffer(a, b) {
+  if (!a || !b) return a !== b;
+  return (
+    a.orderNumber !== b.orderNumber ||
+    hasOrderDetails(a) !== hasOrderDetails(b) ||
+    a.status !== b.status ||
+    a.deliveryOtp !== b.deliveryOtp ||
+    a.deliveryOtpVerified !== b.deliveryOtpVerified ||
+    a.deliveryAgentPhone !== b.deliveryAgentPhone ||
+    (a.statusHistory?.length || 0) !== (b.statusHistory?.length || 0)
+  );
+}
+
 export default function OrderTracker({
   user,
   activeOrder,
@@ -70,6 +89,7 @@ export default function OrderTracker({
   const [cancelReason, setCancelReason] = useState('');
   const [cancelling, setCancelling] = useState(false);
   const [cancelError, setCancelError] = useState('');
+  const lastPropOrderNumRef = React.useRef(activeOrder?.orderNumber || '');
 
   useEffect(() => {
     setCancelOpen(false);
@@ -78,37 +98,59 @@ export default function OrderTracker({
   }, [tracked?.orderNumber, tracked?.status]);
 
   useEffect(() => {
-    if (activeOrder) {
-      setTracked(activeOrder);
-      setLookupInput(activeOrder.orderNumber);
-    } else if (!tracked && Array.isArray(myOrders) && myOrders.length > 0) {
-      setTracked(myOrders[0]);
-      setLookupInput(myOrders[0].orderNumber);
+    const incomingPropNum = activeOrder?.orderNumber || '';
+    const propOrderSwitched = incomingPropNum && incomingPropNum !== lastPropOrderNumRef.current;
+    if (incomingPropNum) {
+      lastPropOrderNumRef.current = incomingPropNum;
     }
-  }, [activeOrder, myOrders, tracked]);
 
-  useEffect(() => {
-    if (!tracked) return;
-    const latestOrder = myOrders?.find(
-      (order) =>
-        String(order._id) === String(tracked._id) ||
-        order.orderNumber === tracked.orderNumber
-    );
-    if (
-      latestOrder &&
-      (latestOrder.status !== tracked.status ||
-        latestOrder.deliveryOtp !== tracked.deliveryOtp ||
-        latestOrder.deliveryOtpVerified !== tracked.deliveryOtpVerified ||
-        latestOrder.deliveryAgentPhone !== tracked.deliveryAgentPhone ||
-        (latestOrder.statusHistory?.length || 0) !== (tracked.statusHistory?.length || 0))
-    ) {
-      setTracked(
-        tracked.customerTrackingToken
-          ? { ...latestOrder, customerTrackingToken: tracked.customerTrackingToken }
-          : latestOrder
-      );
-    }
-  }, [myOrders, tracked]);
+    const baseCandidate = activeOrder || myOrders?.[0] || null;
+    if (!baseCandidate) return;
+
+    const matchedFromList =
+      !hasOrderDetails(baseCandidate) && Array.isArray(myOrders)
+        ? myOrders.find(
+            (o) =>
+              (baseCandidate._id && String(o._id) === String(baseCandidate._id)) ||
+              (baseCandidate.orderNumber && o.orderNumber === baseCandidate.orderNumber)
+          )
+        : null;
+
+    const candidate = matchedFromList
+      ? baseCandidate.customerTrackingToken
+        ? { ...matchedFromList, customerTrackingToken: baseCandidate.customerTrackingToken }
+        : matchedFromList
+      : baseCandidate;
+
+    setTracked((current) => {
+      if (!current) {
+        if (candidate.orderNumber) setLookupInput(candidate.orderNumber);
+        return candidate;
+      }
+
+      if (propOrderSwitched && current.orderNumber !== candidate.orderNumber) {
+        setLookupInput(candidate.orderNumber || '');
+        return candidate;
+      }
+
+      if (current.orderNumber !== candidate.orderNumber) {
+        return current;
+      }
+
+      const currentHydrated = hasOrderDetails(current);
+      const candidateHydrated = hasOrderDetails(candidate);
+
+      if (currentHydrated && !candidateHydrated) {
+        return current;
+      }
+
+      const merged = current.customerTrackingToken && !candidate.customerTrackingToken
+        ? { ...candidate, customerTrackingToken: current.customerTrackingToken }
+        : candidate;
+
+      return ordersDiffer(current, merged) ? merged : current;
+    });
+  }, [activeOrder, myOrders]);
 
   useEffect(() => {
     const orderNumber = tracked?.orderNumber;
@@ -132,23 +174,17 @@ export default function OrderTracker({
           `/api/orders/track/${encodeURIComponent(orderNumber)}`,
           trackingToken ? { headers: { 'X-Order-Tracking-Token': trackingToken } } : {}
         );
-        if (!active) return;
+        if (!active || !res?.order) return;
         setError('');
+        const hydrated = trackingToken
+          ? { ...res.order, customerTrackingToken: trackingToken }
+          : res.order;
         setTracked((current) => {
           if (!current || current.orderNumber !== orderNumber) return current;
-          if (
-            current.status === res.order.status &&
-            current.deliveryOtp === res.order.deliveryOtp &&
-            current.deliveryAgentPhone === res.order.deliveryAgentPhone &&
-            current.deliveryOtpVerified === res.order.deliveryOtpVerified &&
-            (current.statusHistory?.length || 0) === (res.order.statusHistory?.length || 0)
-          ) {
-            return current;
-          }
-          return trackingToken
-            ? { ...res.order, customerTrackingToken: trackingToken }
-            : res.order;
+          if (!ordersDiffer(current, hydrated)) return current;
+          return hydrated;
         });
+        onSelectOrder?.(hydrated);
       } catch (err) {
         if (active) setError(err.message);
       } finally {
@@ -162,7 +198,7 @@ export default function OrderTracker({
       active = false;
       clearInterval(timer);
     };
-  }, [tracked?.orderNumber, tracked?.customerTrackingToken, user]);
+  }, [tracked?.orderNumber, tracked?.customerTrackingToken, tracked?.status, user, onSelectOrder]);
 
   const handleLookup = async (e) => {
     e?.preventDefault();
@@ -185,10 +221,11 @@ export default function OrderTracker({
     }
   };
 
+  const isHydrated = hasOrderDetails(tracked);
   const isCompleted = tracked?.status === 'Delivered';
   const isCancelled = tracked?.status === 'Cancelled';
   const canCancelOrder = Boolean(
-    tracked && ['Pending', 'Accepted'].includes(tracked.status) && !tracked.isArchived
+    isHydrated && tracked && ['Pending', 'Accepted'].includes(tracked.status) && !tracked.isArchived
   );
 
   const handleConfirmCancel = async () => {
@@ -273,6 +310,7 @@ export default function OrderTracker({
                 onClick={() => {
                   setTracked(o);
                   setLookupInput(o.orderNumber);
+                  onSelectOrder?.(o);
                 }}
               >
                 #{o.orderNumber} • {o.status}{o.isArchived ? ' (Archive)' : ''}
@@ -305,7 +343,16 @@ export default function OrderTracker({
         </div>
       )}
 
-      {tracked && (isCompleted || isCancelled) ? (
+      {tracked && !isHydrated ? (
+        <div className="sw-live-map-card" style={{ padding: 24 }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <strong style={{ fontSize: 16 }}>Loading Order #{tracked.orderNumber}...</strong>
+            <div className="sw-skel-line lg sw-shimmer" />
+            <div className="sw-skel-line md sw-shimmer" />
+            <div className="sw-skel-line sm sw-shimmer" />
+          </div>
+        </div>
+      ) : tracked && (isCompleted || isCancelled) ? (
         <div className={`sw-completed-card ${isCancelled ? 'cancelled' : ''}`}>
           <div className="sw-completed-hero">
             <div className="sw-completed-hero-left">
@@ -583,7 +630,7 @@ export default function OrderTracker({
               )}
 
               <h4 style={{ margin: '16px 0 8px' }}>Order #{tracked.orderNumber} Summary</h4>
-              {tracked.items?.map((it, i) => (
+              {(tracked.items || []).map((it, i) => (
                 <div className="sw-track-item" key={i}>
                   <span>{it.quantity} × {it.name} ({it.variantLabel || it.variant})</span>
                   <strong>₹{it.lineTotal}</strong>
@@ -591,17 +638,20 @@ export default function OrderTracker({
               ))}
 
               <div className="sw-track-totals">
-                <div><span>Item Subtotal</span><span>₹{tracked.subtotal}</span></div>
-                {tracked.discountAmount > 0 && (
+                <div><span>Item Subtotal</span><span>₹{tracked.subtotal ?? 0}</span></div>
+                {Number(tracked.discountAmount || 0) > 0 && (
                   <div style={{ color: '#1BA672' }}>
                     <span>Coupon ({tracked.couponCode})</span>
                     <span>− ₹{tracked.discountAmount}</span>
                   </div>
                 )}
-                <div><span>Delivery Fee ({tracked.distanceKm} km)</span><span>₹{tracked.deliveryCharge}</span></div>
+                <div><span>Delivery Fee ({tracked.distanceKm ?? '—'} km)</span><span>₹{tracked.deliveryCharge ?? 0}</span></div>
+                {Number(tracked.packagingCharge || 0) > 0 && (
+                  <div><span>Packaging Charge</span><span>₹{tracked.packagingCharge}</span></div>
+                )}
                 <div className="grand">
-                  <strong>Total ({tracked.paymentMethod} • {tracked.paymentStatus})</strong>
-                  <strong>₹{tracked.totalAmount}</strong>
+                  <strong>Total ({tracked.paymentMethod || 'Online'} • {tracked.paymentStatus || 'Pending'})</strong>
+                  <strong>₹{tracked.totalAmount ?? 0}</strong>
                 </div>
                 {tracked.paymentId && (
                   <small className="gateway-ref">
@@ -616,7 +666,10 @@ export default function OrderTracker({
               <p className="dest-addr-line">
                 <MapPin size={15} color="#FF5200" />
                 <span>
-                  {tracked.deliveryAddress?.street}, {tracked.deliveryAddress?.city} - {tracked.deliveryAddress?.pincode}
+                  {[tracked.deliveryAddress?.street, tracked.deliveryAddress?.city]
+                    .filter(Boolean)
+                    .join(', ') || 'Address updating...'}
+                  {tracked.deliveryAddress?.pincode ? ` - ${tracked.deliveryAddress.pincode}` : ''}
                 </span>
               </p>
 

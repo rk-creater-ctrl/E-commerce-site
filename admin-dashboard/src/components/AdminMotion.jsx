@@ -12,13 +12,22 @@ export function useAdminGlidingIndicator(containerRef, activeSelector = '.active
         setIndicator((prev) => (prev.visible ? { ...prev, visible: false } : prev));
         return;
       }
-      setIndicator({
+      const next = {
         left: activeEl.offsetLeft,
         top: activeEl.offsetTop,
         width: activeEl.offsetWidth,
         height: activeEl.offsetHeight,
         visible: activeEl.offsetWidth > 0,
-      });
+      };
+      setIndicator((prev) =>
+        prev.left === next.left &&
+        prev.top === next.top &&
+        prev.width === next.width &&
+        prev.height === next.height &&
+        prev.visible === next.visible
+          ? prev
+          : next
+      );
     };
     const raf = requestAnimationFrame(update);
     window.addEventListener('resize', update);

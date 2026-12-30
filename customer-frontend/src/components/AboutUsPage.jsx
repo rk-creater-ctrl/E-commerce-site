@@ -17,8 +17,8 @@ export default function AboutUsPage({
 }) {
   const rootRef = useRef(null);
   const [storyLiked, setStoryLiked] = useState(true);
-  const tilt1 = useVelocityTilt({ maxDeg: 8 });
-  const tilt2 = useVelocityTilt({ maxDeg: 8 });
+  const tilt1 = useVelocityTilt({ maxDeg: 6, scale: 1.015, baseTransform: 'rotate(-6deg)' });
+  const tilt2 = useVelocityTilt({ maxDeg: 6, scale: 1.015, baseTransform: 'rotate(5deg)' });
   const phones = storeInfo?.contactPhones || ['9755310549', '9630093056'];
   const instagram = storeInfo?.instagramHandle || '@radhaswamisweetsrewa';
   const instaSlug = instagram.replace(/^@/, '');

@@ -311,13 +311,22 @@ export function useGlidingIndicator(containerRef, activeSelector = '.active', de
         setIndicator((prev) => (prev.visible ? { ...prev, visible: false } : prev));
         return;
       }
-      setIndicator({
+      const next = {
         left: activeEl.offsetLeft,
         top: activeEl.offsetTop,
         width: activeEl.offsetWidth,
         height: activeEl.offsetHeight,
         visible: activeEl.offsetWidth > 0,
-      });
+      };
+      setIndicator((prev) =>
+        prev.left === next.left &&
+        prev.top === next.top &&
+        prev.width === next.width &&
+        prev.height === next.height &&
+        prev.visible === next.visible
+          ? prev
+          : next
+      );
     };
 
     const rafId = requestAnimationFrame(update);
@@ -448,50 +457,52 @@ export function ProgressActionButton({
 /**
  * 8. Velocity tilt: applies smooth pointer-velocity + position 3D tilt without React re-renders.
  */
-export function useVelocityTilt({ maxDeg = 8, scale = 1.015 } = {}) {
+export function useVelocityTilt({ maxDeg = 6, scale = 1.012, baseTransform = '' } = {}) {
   const cardRef = useRef(null);
   const lastRef = useRef({ x: 0, y: 0, t: 0 });
-  const decayTimerRef = useRef(null);
+  const rafRef = useRef(0);
 
   const onMouseMove = (e) => {
     if (!canUseFinePointer()) return;
     const el = cardRef.current;
     if (!el) return;
 
-    const rect = el.getBoundingClientRect();
-    const now = performance.now();
-    const nx = ((e.clientX - rect.left) / Math.max(1, rect.width) - 0.5) * 2;
-    const ny = ((e.clientY - rect.top) / Math.max(1, rect.height) - 0.5) * 2;
+    const clientX = e.clientX;
+    const clientY = e.clientY;
+    cancelAnimationFrame(rafRef.current);
+    rafRef.current = requestAnimationFrame(() => {
+      const target = cardRef.current;
+      if (!target) return;
+      const rect = target.getBoundingClientRect();
+      const now = performance.now();
+      const nx = ((clientX - rect.left) / Math.max(1, rect.width) - 0.5) * 2;
+      const ny = ((clientY - rect.top) / Math.max(1, rect.height) - 0.5) * 2;
 
-    const dt = Math.max(8, now - (lastRef.current.t || now));
-    const vx = lastRef.current.t ? (e.clientX - lastRef.current.x) / dt : 0;
-    const vy = lastRef.current.t ? (e.clientY - lastRef.current.y) / dt : 0;
-    lastRef.current = { x: e.clientX, y: e.clientY, t: now };
+      const dt = Math.max(12, now - (lastRef.current.t || now));
+      const vx = lastRef.current.t ? (clientX - lastRef.current.x) / dt : 0;
+      const vy = lastRef.current.t ? (clientY - lastRef.current.y) / dt : 0;
+      lastRef.current = { x: clientX, y: clientY, t: now };
 
-    const rotY = Math.max(-maxDeg, Math.min(maxDeg, nx * (maxDeg * 0.55) + vx * 3.2));
-    const rotX = Math.max(-maxDeg, Math.min(maxDeg, -ny * (maxDeg * 0.55) - vy * 3.2));
+      const rotY = Math.max(-maxDeg, Math.min(maxDeg, nx * (maxDeg * 0.6) + vx * 1.8));
+      const rotX = Math.max(-maxDeg, Math.min(maxDeg, -ny * (maxDeg * 0.6) - vy * 1.8));
 
-    el.style.transform = `perspective(900px) rotateX(${rotX.toFixed(2)}deg) rotateY(${rotY.toFixed(2)}deg) scale3d(${scale}, ${scale}, 1)`;
-    el.style.setProperty('--tilt-glare-x', `${Math.round((nx * 0.5 + 0.5) * 100)}%`);
-    el.style.setProperty('--tilt-glare-y', `${Math.round((ny * 0.5 + 0.5) * 100)}%`);
-
-    clearTimeout(decayTimerRef.current);
-    decayTimerRef.current = setTimeout(() => {
-      if (cardRef.current) {
-        cardRef.current.style.transform = `perspective(900px) rotateX(${(-ny * 2.2).toFixed(2)}deg) rotateY(${(nx * 2.2).toFixed(2)}deg) scale3d(1.01, 1.01, 1)`;
-      }
-    }, 110);
+      target.style.transition = 'transform 70ms linear, box-shadow 0.25s ease';
+      target.style.transform = `${baseTransform ? `${baseTransform} ` : ''}perspective(900px) rotateX(${rotX.toFixed(2)}deg) rotateY(${rotY.toFixed(2)}deg) scale3d(${scale}, ${scale}, 1)`;
+      target.style.setProperty('--tilt-glare-x', `${Math.round((nx * 0.5 + 0.5) * 100)}%`);
+      target.style.setProperty('--tilt-glare-y', `${Math.round((ny * 0.5 + 0.5) * 100)}%`);
+    });
   };
 
   const onMouseLeave = () => {
-    clearTimeout(decayTimerRef.current);
+    cancelAnimationFrame(rafRef.current);
     lastRef.current = { x: 0, y: 0, t: 0 };
     if (cardRef.current) {
+      cardRef.current.style.transition = '';
       cardRef.current.style.transform = '';
     }
   };
 
-  useEffect(() => () => clearTimeout(decayTimerRef.current), []);
+  useEffect(() => () => cancelAnimationFrame(rafRef.current), []);
 
   return { ref: cardRef, onMouseMove, onMouseLeave };
 }
